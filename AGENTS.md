@@ -1,4 +1,4 @@
-# AGENTS.md — Tribeslide: Aether Frontier (0.6.1)
+# AGENTS.md — Tribeslide: Aether Frontier (0.6.2)
 
 > Auto-loaded project instructions. **This file wins** when it conflicts with generic IDE/user rules. Follow **Documentation Maintenance**. Do not skip it.
 
@@ -35,7 +35,7 @@ All via `launch.bat` (logs `launch.log`, writes short `.launch.lock` while runni
 launch.bat              :: interactive menu
 launch.bat play         :: windowed run (lands on Main Menu)
 launch.bat editor       :: Godot editor
-launch.bat test         :: headless tests — 355 tests, exit 0/1 (gate)
+launch.bat test         :: headless tests — 416 tests, exit 0/1 (gate)
 launch.bat check        :: headless --quit import/validate
 launch.bat headless     :: headless run (CI)
 launch.bat docs         :: print/open docs\README.md (GUI start; CI just prints)
@@ -60,11 +60,12 @@ Headless smoke (no launch.bat):
 
 ```
 AGENTS.md                      this playbook (agent source of truth)
+AI_NOTES.md                    live multi-agent coordination scratchpad — claim files, log handoffs (not shipped, not parsed)
 project.godot                  main_scene=main_menu.tscn, autoloads, input map, bus layout
 default_env.tres / default_bus_layout.tres
 assets/banner.jpg              menu bg COPY of WEBSITE/banner.jpg (1376x768) — keep duplicated
 WEBSITE/                       landing art + web copy — source of banner.jpg
-scenes/  main_menu.tscn, game.tscn, main.tscn (legacy fallback), player.tscn, enemy.tscn, shrine.tscn, world.tscn
+scenes/  main_menu.tscn, game.tscn, main.tscn (legacy fallback), player.tscn, enemy.tscn, enemy_health_bar.tscn, shrine.tscn, world.tscn
 scripts/ settings_manager.gd, settings_panel.gd, changelog_panel.gd, game_version.gd, main_menu.gd, pause_menu.gd,
          game_state.gd, player.gd, enemy.gd, world.gd, shrine.gd, ui.gd, crosshair_draw.gd, fx.gd
 docs/    README.md, ARCHITECTURE.md, API.md, CONTROLS.md, PERKS.md, WORLD.md,
@@ -120,7 +121,7 @@ tests/   run_tests.gd (SUITES is a manual list) + test_*.gd (each exports run(ct
 Two AIs may edit concurrently. `launch.bat` writes `.launch.lock` briefly — if present, read it and wait; do not kill Godot.
 
 - **Safe in parallel:** `docs/` and `tests/` with **unique filenames**.
-- **High-conflict:** `project.godot`, `scenes/*.tscn`, Settings, GameState — coordinate via `docs/CHANGELOG.md` (or `AI_NOTES.md` if someone creates it).
+- **High-conflict:** `project.godot`, `scenes/*.tscn`, Settings, GameState — coordinate via `AI_NOTES.md` (live scratchpad: claim files, log handoffs) + `docs/CHANGELOG.md`.
 - **Before touching scenes**, check mtimes:
 
 ```powershell
@@ -164,7 +165,7 @@ If you think docs need no change, say why in the summary (e.g. "internal rename,
 1. **Patch, don't drift:** root `README.md` = elevator + Run table; `docs/README.md` = full layout. Keep them aligned.
 2. **CHANGELOG always:** Keep a Changelog. While working, bullets go under `## [Unreleased]`. On a version bump, follow **§7.5**. Cite files (e.g. `player.gd:166`).
 3. **Be precise:** paths, scene nodes, bus names, `user://` paths, defaults. Prefer `res://scenes/game.tscn` over "the game scene".
-4. **Version:** canonical number is `project.godot` `application/config/version` (now **0.6.1**). Menu Patch Notes parse `docs/CHANGELOG.md`. Headers on README/AGENTS/ARCHITECTURE should mention it — `test_game_version.gd` greps README + AGENTS.
+4. **Version:** canonical number is `project.godot` `application/config/version` (now **0.6.2**). Menu Patch Notes parse `docs/CHANGELOG.md`. Headers on README/AGENTS/ARCHITECTURE should mention it — `test_game_version.gd` greps README + AGENTS.
 5. **Verify:** `launch.bat check` and `launch.bat test` when relevant. Headless-load menu/game if you touched boot/settings/pause.
 
 ### 7.4 Definition of Done
@@ -214,7 +215,7 @@ Code + tests + docs + changelog in one patch. Runnable: `launch.bat play` → Ma
 | Boot spam `Settings saved` | `settings_panel._refresh_from_settings` must `set_block_signals(true)` |
 | Headless crash on video apply | Guard `get_tree().current_scene == null` in `_apply_video_deferred` |
 | New test never runs | Forgot `SUITES` in `tests/run_tests.gd` |
-| `check_main_menu` not in 355 | Intentional — standalone `-s` smoke only |
+| `check_main_menu` not in 416 | Intentional — standalone `-s` smoke only |
 | `launch.bat test` prints `Identifier not found: GameState` / `Settings` | Expected under `-s`: autoloads are not bound when PackedScenes pull `player.gd`/`ui.gd`/`shrine.gd`/`pause_menu.gd`. Suites still PASS (they skip or only check nodes). Do not "fix" with GUT. Instantiate scripts via `load(...).new()`, not autoload names |
 | Version test fails | You bumped docs but not `project.godot` `config/version`, or logged under Unreleased without promoting to `## [X.Y.Z]`, or README/AGENTS omit `X.Y.Z`. See §7.5 |
 | Hills look flat | Fixed in 0.6.0 — `world.gd` builds a 96×96 displaced mesh + matching trimesh collider. Do not regress to flat plane or detach collider from `get_height`. See `docs/WORLD.md` |
@@ -222,7 +223,7 @@ Code + tests + docs + changelog in one patch. Runnable: `launch.bat play` → Ma
 | `Parse Error: Cannot infer the type of X` | `var x := expr` over Variant operands (untyped params, `clamp`/`lerp` results in 4.8) is a hard error — annotate `var x: float = expr` |
 | `.tscn` parse error `Condition !int_resources.has(id)` | A `#` comment line inside a `.tscn` poisons the next resource block — never add comments to scenes |
 
-Coverage gaps (do not pretend they are tested): Settings/Pause/Menu not in runner; terrain gen needs physics; save file not isolated per test. Next: `test_settings_manager.gd`, `test_pause_flow.gd` (headless-detached).
+Coverage gaps (do not pretend they are tested): Pause/Menu not in runner (Settings has a source-contract suite `test_settings_panel.gd` but no runtime cfg round-trip); terrain gen needs physics; save file not isolated per test. Next: `test_settings_manager.gd`, `test_pause_flow.gd` (headless-detached).
 
 ---
 

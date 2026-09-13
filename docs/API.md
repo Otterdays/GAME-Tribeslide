@@ -1,4 +1,4 @@
-# API — GDScript Reference (0.6.1 — Visual Overhaul + Rifle Viewmodel + Menu/Settings/Pause)
+# API — GDScript Reference (0.6.2 — Visual Overhaul + Rifle Viewmodel + Floating Enemy Health Bars + Menu/Settings/Pause)
 
 All paths `res://scripts/*.gd`. Autoloads `Settings` + `GameState` globally.
 
@@ -16,13 +16,13 @@ signal audio_applied
 ### Const
 ```gdscript
 const PATH := "user://settings.cfg"
-var defaults:Dictionary # {video:{resolution,window_mode,vsync,msaa,max_fps,fov,shadows,volumetric_fog,glow,brightness}, audio:{master,music,sfx,muted}, controls:{mouse_sens,invert_y,fov_slider}}
+var defaults:Dictionary # {video:{resolution,window_mode,vsync,msaa,max_fps,fov,shadows,volumetric_fog,fog_enabled,fog_density,glow,brightness}, audio:{master,music,sfx,muted}, controls:{mouse_sens,invert_y,fov_slider}}
 var settings:Dictionary # live (duplicate of defaults + loaded)
 ```
 
 Defaults:
 ```gdscript
-video = {resolution=Vector2i(1280,720), window_mode=0, vsync=1, msaa=1, max_fps=0, fov=90, shadows=2, vol_fog=true, glow=true, brightness=1.0}
+video = {resolution=Vector2i(1280,720), window_mode=0, vsync=1, msaa=1, max_fps=0, fov=90, shadows=2, vol_fog=true, fog_enabled=true, fog_density=0.003, glow=true, brightness=1.0}
 audio = {master=80, music=75, sfx=85, muted=false}
 controls = {mouse_sens=1.0, invert_y=false, fov_slider=90, bindings?:{}}
 ```
@@ -37,7 +37,8 @@ func get_s(section,key) -> Variant
 func set_s(section,key,value, apply_now=true, save_now=true) # emits setting_changed, save, match apply_video/audio/controls
 func apply_all() # video+audio+controls
 func apply_video() # window_mode/res/vsync/msaa/max_fps immediately; deferred fog/glow/brightness/shadows/fov
-func _apply_video_deferred() # WorldEnvironment env volumetric/glow/tonemap_exposure; DirectionalLight shadow_enabled+blend_splits; player Camera fov — guards `get_tree().current_scene==null` on headless
+func _apply_video_deferred() # every WorldEnvironment: volumetric_fog/fog_enabled/fog_density/glow/tonemap_exposure; DirectionalLight shadow_enabled+blend_splits; player Camera fov — guards `get_tree().current_scene==null` on headless
+func _on_node_added(node:Node) # since 0.6.2 — WorldEnvironment/DirectionalLight3D entering the tree re-runs _apply_video_deferred (menu-set fog/glow/brightness reach game.tscn on load)
 func apply_audio() # for Master/Music/SFX: idx=get_bus_index(name), pct→linear_to_db, set_bus_volume_db + set_bus_mute(muted||pct==0)
 func apply_controls() # if bindings dict present: for each action InputMap.action_erase/add_event(InputEventKey)
 func linear_to_db(linear:float) -> float # 20*log10, -80 if 0
@@ -51,7 +52,7 @@ func reset_section(section:String) # defaults duplicate + save + apply_all
 - `max_fps` 0,30,60,120,144,240 → `Engine.max_fps`
 - `fov` 70-100 → `Camera3D.fov`
 - `shadows` 0 Off,1 Low,2 Med,3 High → `DirectionalLight.shadow_enabled` + `blend_splits`
-- `volumetric_fog`/`glow` → `Environment.*`
+- `volumetric_fog`/`fog_enabled`/`fog_density`/`glow` → `Environment.*` (distance fog density clamped 0-0.05)
 - `brightness` 0.7-1.3 → `Environment.tonemap_exposure`
 
 ### Example
@@ -103,9 +104,13 @@ var is_rebinding:bool
 var rebind_action:String, rebind_button:Button
 var bindable_actions:PackedStringArray = ["move_forward","move_back","move_left","move_right","jump","ski","crouch","interact","redeem","shoot","aim"]
 
-func _ready() # builds stylebox + root VBox header+tabs+footer, _refresh_from_settings()
+func _ready() # _style_panel() + root VBox header+tabs+footer, _refresh_from_settings()
 func _build() / _make_row(parent,label) -> HBox / _build_visual_tab() / _build_audio_tab() / _build_controls_tab()
-func _refresh_from_settings() # block_signals, set OptionButton.select / CheckBox.button_pressed / HSlider.value + label, for all 10 video + 4 audio + 3 controls
+func _style_panel()/_style_tabs(tc)/_style_button(btn,accent,active)/_style_slider(sl)/_card(parent)->VBoxContainer/_section_header(parent,text) # 0.6.2 styling helpers
+func _make_toggle(parent,name,label,desc,tip) -> CheckButton # switch-style toggle + description line (ATMOSPHERE fog/glow)
+func _refresh_from_settings() # block_signals, set OptionButton.select / CheckButton.button_pressed / HSlider.value + label, for all video + 4 audio + 3 controls + fog density + preset highlight
+func _fog_density_enabled(on) # dims FogDensitySlider/Lab when distance fog off
+func _refresh_preset_buttons() # highlights active preset (Settings video.preset), ultra keeps accent
 func _event_text_for(action:String) -> String # InputMap.action_get_events()[0] → OS.get_keycode_string or Mouse N
 func _start_rebind(action,btn,label) # is_rebinding=true, btn PRESS KEY, process_unhandled_input, 5s timeout
 func _cancel_rebind()
@@ -116,7 +121,7 @@ func _play_test(bus:String) # synthesizes 0.12s WAV 440/880Hz + rand, AudioStrea
 func _input(event) # ui_cancel cancel rebinder
 ```
 
-Signals from controls: `value_changed`→`Settings.set_s`, `item_selected`→`set_s`, `toggled`→`set_s`. No save spam due to `set_block_signals` in refresh.
+Signals from controls: `value_changed`→`Settings.set_s`, `item_selected`→`set_s`, `toggled`→`set_s`. No save spam due to `set_block_signals` in refresh. Node names (`ResOpt`, `FogCheck`, `DistFogCheck`, `FogDensitySlider`, `BrightSlider`, `SensSlider`, `Key_<action>`…) are the refresh contract — `_refresh_from_settings` finds them via `find_child`; `tests/test_settings_panel.gd` guards them.
 
 ---
 
@@ -220,13 +225,14 @@ func take_damage(amount, from) # HUD hit_flash(dir_angle): front 0, right + (ata
 # wish_dir = (fwd * inp.y + right * inp.x).normalized()  # fwd=-basis.z, right=basis.x
 ```
 
-`scenes/player.tscn`: `Head/Camera3D/Gun` Aether Repeater viewmodel (receiver/barrel/grip/magazine/rails/sights/HeatVents/Sight parts) + `ViewArms` (ArmL/ArmR), `Muzzle`/`EjectPort` markers, `BodyRig` (Chest/ChestTrim/LegL/LegR/BootL/BootR/SkiL/SkiR, cast_shadow off), `SkiParticles`/`JetParticles`/`JetSmoke`/`JetLight`.
+`scenes/player.tscn`: `Head/Camera3D/Gun` thick Aether Repeater rifle viewmodel (receiver, stock/cheek rest, grip, energy magazine, trigger guard, armor plates, top rail, sights, handguard bands, cooling ribs, charging/ejection details, `HeatVents`) + `ViewArms` (ArmL/ArmR), stable `Muzzle`/`EjectPort` markers, `BodyRig` (Chest/ChestTrim/LegL/LegR/BootL/BootR/SkiL/SkiR, cast_shadow off), `SkiParticles`/`JetParticles`/`JetSmoke`/`JetLight`.
 
 ---
 
-## World / Enemy / Shrine / UI / crosshair_draw (0.6.0)
+## World / Enemy / Shrine / UI / crosshair_draw (0.6.2)
 
-- **Enemy** (`enemy.gd`): `const CHARGE_TIME := 0.55`; `_update_telegraph(delta)` drives gyro spin-up, eye flare/scale and forward lean while charging; `recoil_kick` shoves the drone back on fire; below 40% HP it trails smoke (`FX.particle_burst`); `shoot_at_player()` fires `FX.tracer` + `FX.muzzle_flash`; `die()` fires `FX.explosion` and calls `player_node.hud.hitmarker(true)` when present. Scene adds Gyro (RingH/RingV), PodL/PodR, Antenna/AntTip, EyeHalo, GlowDisc.
+- **Enemy** (`enemy.gd`): exported `charge_time`, `shot_damage`, and `callsign_prefix` tunables; `_update_telegraph(delta)` drives gyro spin-up, flight-hardware rotation, eye flare/scale and forward lean while charging; `recoil_kick` shoves the drone back on fire; below 40% HP it trails smoke (`FX.particle_burst`); `shoot_at_player()` fires `FX.tracer` + `FX.muzzle_flash`; `die()` fires `FX.explosion` and calls `player_node.hud.hitmarker(true)` when present. Scene adds Gyro (RingH/RingV), `FlightHardware` (FlightRing/StabilizerL/StabilizerR/FinL/FinR), PodL/PodR, Antenna/AntTip, EyeHalo, GlowDisc, and separate `EnemyHealthBar`.
+- **EnemyHealthBar** (`enemy_health_bar.gd` + `enemy_health_bar.tscn`): reusable Node3D renderer with `set_health(current, maximum)` and `set_name_tag(text)`. Billboard `Background`, `Fill`, `FillHighlight`, `Label`, and `NameTag` elements are independent of enemy AI and can be instanced by future flying enemy types.
 - **UI** (`ui.gd`): `_build_hud()` builds the vignette TextureRect (radial red damage heartbeat), health/energy card ("◆ TRIBESLIDE // AETHER FRONTIER"), 56×56 crosshair, ammo card with `heat_bar` + `heat_state_label`. API: `hit_flash(dir_angle := -999.0)` (vignette + crosshair damage blip), `hitmarker(kill:bool)` (X hit-marker; red X + ring on kill), `_update_heat(player)` (`HEAT_MAX = 6.0` — VENTING—SLOW FIRE / HEAT RISING / INFINITE•READY), `_feed_crosshair(player)` (mirrors `player._try_shoot` spread formula; ray lock-on via `Head/Camera3D/RayCast3D`). `show_msg` slides up, `toggle_redeem` pops in, `show_death` slams in, `update_cores` punches; `toggle_redeem()` still guards `if get_tree().paused: return`.
 - **crosshair_draw.gd**: property contract fed by `ui.gd` — `spread_ratio`, `heat_ratio`, `aim_blend`, `locked`, `hit_timer`, `kill_timer`, `dmg_angle` (sentinel -999.0), `dmg_timer`. `_process` decays timers; `_draw` renders outline ticks (gap = `FX.crosshair_gap`), heat ring arc (`FX.heat_color`), ADS corner ticks, lock-on tint, hit/kill markers and the damage-direction arc.
 - **World** (`world.gd`): see `docs/WORLD.md` — displaced terrain (96×96) + trimesh collider, environment details (seed 2026), `_lift_player_above_terrain()`.

@@ -156,6 +156,60 @@ size = Vector3(0.17, 0.035, 0.16)
 [sub_resource type="BoxMesh" id="MeshSight"]
 size = Vector3(0.1, 0.03, 0.03)
 
+[sub_resource type="StandardMaterial3D" id="MatArmor"]
+albedo_color = Color(0.07, 0.1, 0.17, 1)
+metallic = 0.72
+roughness = 0.28
+
+[sub_resource type="StandardMaterial3D" id="MatVisor"]
+albedo_color = Color(0.02, 0.18, 0.25, 1)
+metallic = 0.6
+roughness = 0.18
+emission_enabled = true
+emission = Color(0.02, 0.8, 1, 1)
+emission_energy_multiplier = 3.2
+
+[sub_resource type="StandardMaterial3D" id="MatJet"]
+albedo_color = Color(0.18, 0.05, 0.025, 1)
+metallic = 0.62
+roughness = 0.26
+emission_enabled = true
+emission = Color(1, 0.24, 0.04, 1)
+emission_energy_multiplier = 2.5
+
+[sub_resource type="SphereMesh" id="MeshHelmet"]
+radius = 0.29
+height = 0.42
+radial_segments = 16
+rings = 8
+
+[sub_resource type="BoxMesh" id="MeshVisor"]
+size = Vector3(0.34, 0.09, 0.15)
+
+[sub_resource type="BoxMesh" id="MeshShoulder"]
+size = Vector3(0.34, 0.14, 0.28)
+
+[sub_resource type="BoxMesh" id="MeshBackpack"]
+size = Vector3(0.38, 0.52, 0.22)
+
+[sub_resource type="CapsuleMesh" id="MeshArmArmor"]
+radius = 0.11
+height = 0.54
+radial_segments = 10
+rings = 5
+
+[sub_resource type="SphereMesh" id="MeshCore"]
+radius = 0.11
+height = 0.22
+radial_segments = 16
+rings = 8
+
+[sub_resource type="BoxMesh" id="MeshFin"]
+size = Vector3(0.08, 0.36, 0.14)
+
+[sub_resource type="BoxMesh" id="MeshPod"]
+size = Vector3(0.13, 0.3, 0.18)
+
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_3"]
 direction = Vector3(0, 0.4, 0.7)
 spread = 16.0
@@ -207,6 +261,22 @@ near = 0.05
 far = 2200.0
 
 [node name="RayCast3D" type="RayCast3D" parent="Head/Camera3D"]
+enabled = true
+target_position = Vector3(0, 0, -400)
+collision_mask = 5
+collide_with_areas = false
+collide_with_bodies = true
+
+[node name="ThirdPersonRig" type="Node3D" parent="."]
+
+[node name="ThirdPersonCamera" type="Camera3D" parent="ThirdPersonRig"]
+position = Vector3(2.65, 1.7, 6.2)
+current = false
+fov = 75.0
+near = 0.05
+far = 2200.0
+
+[node name="RayCast3D" type="RayCast3D" parent="ThirdPersonRig/ThirdPersonCamera"]
 enabled = true
 target_position = Vector3(0, 0, -400)
 collision_mask = 5
@@ -525,46 +595,159 @@ shadow_enabled = false
 mesh = SubResource("MeshChest")
 material_override = SubResource("MatSuit")
 transform = Transform3D(1, 0, 0, 0, 0.995, -0.105, 0, 0.105, 0.995, 0, 0.92, 0.03)
-cast_shadow = 0
+cast_shadow = 1
 
 [node name="ChestTrim" type="MeshInstance3D" parent="BodyRig"]
 mesh = SubResource("BoxMesh_acc1")
 material_override = SubResource("MatTrim")
 transform = Transform3D(1, 0, 0, 0, 0.995, -0.105, 0, 0.105, 0.995, 0, 1.16, 0.06)
-cast_shadow = 0
+cast_shadow = 1
+
+[node name="Helmet" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshHelmet")
+material_override = SubResource("MatArmor")
+position = Vector3(0, 1.48, 0.02)
+cast_shadow = 1
+
+[node name="Visor" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshVisor")
+material_override = SubResource("MatVisor")
+position = Vector3(0, 1.49, -0.2)
+cast_shadow = 1
+
+[node name="ShoulderL" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshShoulder")
+material_override = SubResource("MatArmor")
+position = Vector3(-0.3, 1.1, 0)
+rotation = Vector3(0, 0, -0.16)
+cast_shadow = 1
+
+[node name="ShoulderR" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshShoulder")
+material_override = SubResource("MatArmor")
+position = Vector3(0.3, 1.1, 0)
+rotation = Vector3(0, 0, 0.16)
+cast_shadow = 1
+
+[node name="ArmL" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshArmArmor")
+material_override = SubResource("MatSuit")
+position = Vector3(-0.31, 0.82, -0.02)
+rotation = Vector3(0, 0, -0.14)
+cast_shadow = 1
+
+[node name="ArmR" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshArmArmor")
+material_override = SubResource("MatSuit")
+position = Vector3(0.31, 0.82, -0.02)
+rotation = Vector3(0, 0, 0.14)
+cast_shadow = 1
+
+[node name="Backpack" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshBackpack")
+material_override = SubResource("MatArmor")
+position = Vector3(0, 1.0, 0.23)
+cast_shadow = 1
+
+[node name="JetPodL" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshPod")
+material_override = SubResource("MatJet")
+position = Vector3(-0.2, 0.88, 0.36)
+cast_shadow = 1
+
+[node name="JetPodR" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshPod")
+material_override = SubResource("MatJet")
+position = Vector3(0.2, 0.88, 0.36)
+cast_shadow = 1
+
+[node name="Core" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshCore")
+material_override = SubResource("MatVisor")
+position = Vector3(0, 1.02, -0.24)
+cast_shadow = 1
+
+[node name="FinL" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshFin")
+material_override = SubResource("MatTrim")
+position = Vector3(-0.18, 1.48, 0.12)
+rotation = Vector3(0, 0, -0.18)
+cast_shadow = 1
+
+[node name="FinR" type="MeshInstance3D" parent="BodyRig"]
+mesh = SubResource("MeshFin")
+material_override = SubResource("MatTrim")
+position = Vector3(0.18, 1.48, 0.12)
+rotation = Vector3(0, 0, 0.18)
+cast_shadow = 1
 
 [node name="LegL" type="MeshInstance3D" parent="BodyRig"]
 mesh = SubResource("MeshLeg")
 material_override = SubResource("MatSuit")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 0.5, 0.02)
-cast_shadow = 0
+cast_shadow = 1
 
 [node name="LegR" type="MeshInstance3D" parent="BodyRig"]
 mesh = SubResource("MeshLeg")
 material_override = SubResource("MatSuit")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11, 0.5, 0.02)
-cast_shadow = 0
+cast_shadow = 1
 
 [node name="BootL" type="MeshInstance3D" parent="BodyRig"]
 mesh = SubResource("MeshBoot")
 material_override = SubResource("MatGlove")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.12, 0.24, 0.05)
-cast_shadow = 0
+cast_shadow = 1
 
 [node name="BootR" type="MeshInstance3D" parent="BodyRig"]
 mesh = SubResource("MeshBoot")
 material_override = SubResource("MatGlove")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.24, 0.05)
-cast_shadow = 0
+cast_shadow = 1
 
 [node name="SkiL" type="MeshInstance3D" parent="BodyRig"]
 mesh = SubResource("MeshSki")
 material_override = SubResource("MatSki")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.155, 0.09, 0.28)
-cast_shadow = 0
+cast_shadow = 1
 
 [node name="SkiR" type="MeshInstance3D" parent="BodyRig"]
 mesh = SubResource("MeshSki")
 material_override = SubResource("MatSki")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.155, 0.09, 0.28)
-cast_shadow = 0
+cast_shadow = 1
+
+[node name="ThirdPersonWeapon" type="Node3D" parent="BodyRig"]
+position = Vector3(0.32, 0.92, -0.1)
+rotation = Vector3(-0.12, 0.08, -0.08)
+visible = false
+
+[node name="Receiver" type="MeshInstance3D" parent="BodyRig/ThirdPersonWeapon"]
+mesh = SubResource("MeshRifleDetail")
+material_override = SubResource("StandardMaterial3D_3")
+position = Vector3(0, 0, -0.22)
+scale = Vector3(0.2, 0.16, 0.32)
+cast_shadow = 1
+
+[node name="EnergyCell" type="MeshInstance3D" parent="BodyRig/ThirdPersonWeapon"]
+mesh = SubResource("MeshCell")
+material_override = SubResource("MatCell")
+position = Vector3(0, -0.16, -0.22)
+scale = Vector3(1.3, 1.0, 1.2)
+cast_shadow = 1
+
+[node name="Barrel" type="MeshInstance3D" parent="BodyRig/ThirdPersonWeapon"]
+mesh = SubResource("CylinderMesh_1")
+material_override = SubResource("StandardMaterial3D_4")
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, -0.02, -0.56)
+cast_shadow = 1
+
+[node name="TopRail" type="MeshInstance3D" parent="BodyRig/ThirdPersonWeapon"]
+mesh = SubResource("MeshRifleDetail")
+material_override = SubResource("MatTrim")
+position = Vector3(0, 0.12, -0.22)
+scale = Vector3(0.11, 0.025, 0.38)
+cast_shadow = 1
+
+[node name="ThirdPersonMuzzle" type="Marker3D" parent="BodyRig/ThirdPersonWeapon"]
+position = Vector3(0, -0.02, -0.72)

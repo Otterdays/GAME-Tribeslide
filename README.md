@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.6.1** — visual overhaul (real displaced terrain, procedural sky + post-processing, combat juice, reactive HUD) with a rebuilt thick Aether Repeater rifle viewmodel (0.6.1), on top of **Main Menu (Single Player → game), Settings, PATCH NOTES (changelog modal), ESC Pause**.
+Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.6.2** — visual overhaul (real displaced terrain, procedural sky + post-processing, combat juice, reactive HUD) with a rebuilt thick Aether Repeater rifle viewmodel, enhanced floating enemies with reusable health bars, and a polished settings menu (fog toggles + density slider), on top of **Main Menu (Single Player → game), Settings, PATCH NOTES (changelog modal), ESC Pause**.
 
 ## Run
 
@@ -8,7 +8,7 @@ Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.6.1** — visua
 launch.bat          # interactive menu → Single Player wires to game.tscn, Multiplayer = toast (not yet)
 launch.bat play     # windowed (landing on Main Menu)
 launch.bat editor   # Godot editor
-launch.bat test     # headless tests 355 (exit 0/1)
+launch.bat test     # headless tests 416 (exit 0/1)
 launch.bat check    # validate scenes (headless --quit)
 launch.bat headless # headless run (CI)
 launch.bat docs     # open/print docs\README.md

@@ -1,4 +1,4 @@
-# ARCHITECTURE — Tribeslide 0.6.1 — Visual Overhaul + Rifle Viewmodel + Menu/Settings/Pause
+# ARCHITECTURE — Tribeslide 0.6.2 — Visual Overhaul + Rifle Viewmodel + Floating Enemy Health Bars + Menu/Settings/Pause
 
 ## Engine & Config
 
@@ -6,7 +6,7 @@
 - **Rendering:** `forward_plus`, `msaa_3d=Viewport configurable`, FXAA fallback, GI disabled, `threaded_cull_enabled=true`.
 - **Physics:** `120 Hz`, `max_steps 8`.
 - **World tone (0.6.0):** earth-like displaced terrain (`get_height` heightfield + matching trimesh collider) dressed with boulders/rocks/ice shards/fronds/glow reeds/wreck debris under a procedural alien sky (gradient + twinkling stars + dual aurora + sun disk). "Frontier frozen — alien earth hybrid." See `docs/WORLD.md`.
-- **Env:** `default_env.tres` — sky background (`background_mode=2`), sky ambient + sky reflections, SSAO (radius 1.4 / intensity 1.8), SSR (48 steps), glow levels 1-7 (level 4 = 1.0, bloom 0.12, HDR 0.9), sun-aware fog + volumetric fog (0.018), tonemap Filmic 1.05/6.0, adjustment grading (contrast 1.06 / saturation 1.18). Modified at runtime by Settings (vol fog, fog_enabled, glow, brightness).
+- **Env:** `default_env.tres` — sky background (`background_mode=2`), sky ambient + sky reflections, SSAO (radius 1.4 / intensity 1.8), SSR (48 steps), glow levels 1-7 (level 4 = 1.0, bloom 0.12, HDR 0.9), sun-aware fog + volumetric fog (0.018), tonemap Filmic 1.05/6.0, adjustment grading (contrast 1.06 / saturation 1.18). Modified at runtime by Settings (vol fog, `fog_enabled`, `fog_density`, glow, brightness); since 0.6.2 Settings re-applies these whenever a `WorldEnvironment`/`DirectionalLight3D` enters the tree, so menu-changed toggles reach the game scene on load.
 - **Autoloads (order matters):** `Settings` (`settings_manager.gd`) → `GameState` (`game_state.gd`). Settings loads `user://settings.cfg` before any scene applies video/audio.
 - **Audio buses:** `default_bus_layout.tres` → Master / Music / SFX (all linear 0-100 → `linear_to_db`). Settings owns volumes.
 - **Boot & icons:** `boot_splash/bg_color 0.02/0.02/0.035`, `icon.svg`.
@@ -14,7 +14,7 @@
 ## Directory Map
 
 ```
-AGENTS.md              # agent playbook — commands, never-rules, model routing, version protocol §7.5 (0.6.0)
+AGENTS.md              # agent playbook — commands, never-rules, model routing, version protocol §7.5 (0.6.2)
 project.godot          # main_scene = main_menu.tscn, config/version, autoloads Settings+GameState, bus layout, input map
 default_env.tres       # sky shader + ambient/reflections, SSAO/SSR/glow, fog + volumetric, tonemap + grading
 default_bus_layout.tres# Master, Music, SFX
@@ -29,7 +29,8 @@ scenes/
   game.tscn            # Node3D Game { WorldEnvironment, DirectionalLight3D, World, Player, UI, Pause } — single-player session
   main.tscn            # Node3D Main { WorldEnvironment, Light, World, Player, UI, Pause } — now also has Pause (fallback, mirrors game.tscn)
   player.tscn          # CharacterBody3D (group=player, layer2) + Head/Camera/Ray + Aether Repeater viewmodel + BodyRig body + ski/jet particles
-  enemy.tscn           # drone (layer4): body + eye halo + gyro rings + pods + antenna
+  enemy.tscn           # floating drone (layer4): body + eye halo + gyro rings + flight hardware + pods + antenna + health bar instance
+  enemy_health_bar.tscn  # reusable billboard background/fill/label health bar
   shrine.tscn          # Area3D (layer8)
   world.tscn           # bare Node3D, world.gd generates at _ready()
 scripts/
@@ -41,6 +42,7 @@ scripts/
   pause_menu.gd        # CanvasLayer PROCESS_MODE_ALWAYS — ESC pause (split _input/_unhandled_input), Resume/Settings/Quit
   game_state.gd        # Node autoload — cores/perks/save
   player.gd            # CharacterBody3D + Settings sens/invert/fov, fixed W/S, ADS + camera trauma juice (0.6.0)
+  enemy_health_bar.gd  # billboard health-bar renderer; set_health(current, max)
   fx.gd                # static FX library — muzzle/tracer/impact/explosion/debris/damage numbers (no autoload, headless-safe)
   enemy.gd             # drone AI + charge telegraph (CHARGE_TIME 0.55), <40% HP smoke, death explosion
   world.gd             # displaced terrain + trimesh collider, hills, shrines, drones, props, environment details
@@ -82,6 +84,8 @@ Game (Node3D)
 ```
 
 **Main (fallback, now also paused):** Same as Game but root name `Main`; also has `FillLight` + `Pause` CanvasLayer 20.
+
+**Floating enemy presentation (0.6.2):** `enemy.tscn` adds a rotating `FlightHardware` layer with an outer `FlightRing`, side stabilizers, and fins around the existing gyro/eye/pod drone body. Each enemy instances `enemy_health_bar.tscn` as a separate billboard element above itself. `scripts/enemy.gd` owns health and calls `EnemyHealthBar.set_health(current, max)` on spawn and damage; the bar owns its background, fill, highlight, and `DRONE %` label presentation.
 
 ## Autoloads
 

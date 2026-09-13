@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 dev4 / Forward+ v0.6.1**, GDScript, no plugins. **Main Menu → Single Player, Settings, PATCH NOTES, Pause (ESC)**. 0.6.1 = thicker Aether Repeater rifle viewmodel; 0.6.0 = visual overhaul (displaced terrain, procedural sky + post-processing, combat juice, reactive HUD).
+> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 dev4 / Forward+ v0.6.2**, GDScript, no plugins. **Main Menu → Single Player, Settings, PATCH NOTES, Pause (ESC)**. 0.6.2 = enhanced floating enemies with separate reusable health bars + settings menu polish (fog toggles/density slider); 0.6.1 = thicker Aether Repeater rifle viewmodel; 0.6.0 = visual overhaul (displaced terrain, procedural sky + post-processing, combat juice, reactive HUD).
 
 ## Quick Start
 
@@ -22,7 +22,7 @@ Godot at `E:\GODOT\Godot_v4.8-dev4_win64*.exe` or `GODOT` env. See `docs/DEVELOP
 
 In-game `ESC` = **Pause** (Resume/Settings/Quit to Menu). `Tab` = Redeem. Pause guards Redeem open and dead.
 
-## Project Layout (0.6.1)
+## Project Layout (0.6.2)
 
 ```
 AGENTS.md           agent playbook (commands, never-rules, version protocol §7.5) — AI read this first
@@ -33,7 +33,10 @@ WEBSITE/banner.jpg  → source art (web landing + canvas) — duplicated, not mo
 scenes/main_menu.tscn  main entry (Control, main_menu.gd, banner bg, PATCH NOTES overlay)
 scenes/game.tscn       single-player session (Node3D Game: World+Player+UI+Pause) — Single Player target
 scenes/main.tscn       legacy duplicate of game.tscn (fallback)
-scenes/player/enemy/shrine/world.tscn
+scenes/player.tscn       first-person Aether Repeater rifle viewmodel
+scenes/enemy.tscn        floating drone with flight hardware + separate EnemyHealthBar instance
+scenes/enemy_health_bar.tscn  reusable billboard background/fill/label health bar
+scenes/shrine/world.tscn
 scripts/game_version.gd      canonical version + changelog parser (Keep a Changelog)
 scripts/changelog_panel.gd   Patch Notes overlay (780×560, BBCode from docs/CHANGELOG.md)
 scripts/settings_manager.gd  Settings autoload (video/audio/controls, ConfigFile)
@@ -64,7 +67,7 @@ All `user://settings.cfg` ConfigFile, instant apply. See `docs/CONTROLS.md`.
 ## Tests
 
 ```bat
-launch.bat test   # headless, 355 tests (run_tests.gd)
+launch.bat test   # headless, 416 tests (run_tests.gd)
 ```
 
 Runner `tests/run_tests.gd` (no plugins). Add `test_*.gd` with `run(ctx)`. Docs `docs/TESTING.md`.

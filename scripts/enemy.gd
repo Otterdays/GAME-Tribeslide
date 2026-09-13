@@ -1,15 +1,18 @@
 extends CharacterBody3D
 
-# DRONE — chases player, hovers, charges up then bursts (0.6.0 visual overhaul)
+# DRONE — chases player, hovers, charges up then bursts (0.6.2 floating enemy pass)
 
 const FX = preload("res://scripts/fx.gd")
-const CHARGE_TIME := 0.55
 
+@export var display_name := "DRONE"
 @export var max_health := 55.0
 var health := 55.0
 @export var move_speed := 9.0
 @export var hover_height := 6.0
 @export var core_value := 4
+@export var shot_damage := 12.0
+@export var charge_time := 0.55
+@export var callsign_prefix := "VX"
 
 var player: Node3D
 var shoot_cd := 0.0
@@ -31,10 +34,16 @@ var eye_mat: StandardMaterial3D
 @onready var eye: MeshInstance3D = $Body/Eye
 @onready var gyro: Node3D = $Body/Gyro
 @onready var muzzle: Marker3D = $Body/Muzzle
+@onready var flight_hardware: Node3D = $Body/FlightHardware
+@onready var health_bar: Node3D = $EnemyHealthBar
 @onready var shadow: Decal = null
 
 func _ready():
 	health = max_health
+	if health_bar and health_bar.has_method("set_health"):
+		health_bar.set_health(health, max_health)
+	if health_bar and health_bar.has_method("set_name_tag"):
+		health_bar.set_name_tag("%s %s-%02d" % [display_name, callsign_prefix, randi_range(1, 99)])
 	bob_offset = randf() * TAU
 	strafe_dir = [-1,1].pick_random()
 	add_to_group("enemy")
@@ -79,6 +88,8 @@ func _ready():
 
 func take_damage(amount: float, from_pos = null):
 	health -= amount
+	if health_bar and health_bar.has_method("set_health"):
+		health_bar.set_health(health, max_health)
 	# knockback
 	if from_pos != null:
 		var dir = (global_position - from_pos).normalized()
@@ -200,7 +211,7 @@ func _physics_process(delta):
 	# shooting — charge up (telegraph) then burst
 	if charge_timer > 0.0:
 		charge_timer -= delta
-		charge_build = clamp(1.0 - charge_timer / CHARGE_TIME, 0.0, 1.0)
+		charge_build = clamp(1.0 - charge_timer / charge_time, 0.0, 1.0)
 		if charge_timer <= 0.0:
 			charge_timer = -1.0
 			shoot_at_player()
@@ -217,7 +228,7 @@ func _physics_process(delta):
 			var can_see = los.is_empty() or (los.collider and los.collider.is_in_group("player"))
 			# if los hits world, no see, but enemies mask separate — simpler: if no hit, see
 			if los.is_empty() or can_see:
-				charge_timer = CHARGE_TIME
+				charge_timer = charge_time
 			else:
 				shoot_cd = 0.35
 	_update_telegraph(delta)
@@ -227,6 +238,14 @@ func _update_telegraph(delta: float):
 	if gyro:
 		gyro.rotation.y += delta * (3.2 + charge_build * 7.0)
 		gyro.rotation.x = sin(bob_offset * 0.7) * 0.12
+	# the outer flight hardware gives the floating drone a readable silhouette
+	# even when the central eye is occluded by terrain props or fog.
+	if flight_hardware:
+		flight_hardware.rotation.y += delta * (1.4 + charge_build * 3.5)
+		flight_hardware.rotation.z = lerp(flight_hardware.rotation.z,
+			sin(bob_offset * 1.4) * 0.08 - charge_build * 0.06, 8.0 * delta)
+		flight_hardware.position.y = lerp(flight_hardware.position.y,
+			sin(bob_offset * 1.8) * 0.035, 8.0 * delta)
 	# eye flare telegraph (eye_mat is per-instance)
 	if eye_mat:
 		eye_mat.emission_energy_multiplier = 4.0 + charge_build * 9.0
@@ -275,8 +294,8 @@ func shoot_at_player():
 		if hit_player:
 			var p = hit.collider
 			if p.has_method("take_damage"):
-				p.take_damage(12, global_position)
+				p.take_damage(shot_damage, global_position)
 			else:
 				var par = p.get_parent()
 				if par and par.has_method("take_damage"):
-					par.take_damage(12, global_position)
+					par.take_damage(shot_damage, global_position)

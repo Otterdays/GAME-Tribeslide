@@ -83,6 +83,7 @@ Get-ChildItem scenes, scripts, project.godot -Recurse -File |
 1. Duplicate `enemy.tscn` → `heavy.tscn`, change `max_health`, `move_speed`, `core_value`.
 2. New script extends `enemy.gd` or duplicate with different `hover_height`/`shoot_cd`.
 3. In `world.gd` `spawn_enemies`, weight random type.
+4. Reuse `scenes/enemy_health_bar.tscn` for floating health UI; feed it with `set_health(current, max)` from the enemy script instead of coupling health math to HUD.
 
 ### Terrain
 - 0.6.0: `world.gd` builds a 96×96 displaced mesh + matching `ConcavePolygonShape3D` trimesh collider (see `docs/WORLD.md`); hills remain sphere mounds on top. Swap to `HeightMapShape3D` only if you outgrow the trimesh.

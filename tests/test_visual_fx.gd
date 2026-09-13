@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Tests for the 0.6.0 visual overhaul:
+# Tests for the 0.6.0–0.6.2 visual overhaul:
 # - fx.gd pure helpers (heat ramp, trauma shake, crosshair gap) + null-host safety
 # - crosshair_draw.gd property contract used by ui.gd
 # - HUD / player / enemy / world wiring (source-level contracts, same idea as
@@ -124,7 +124,7 @@ func run(ctx):
 	ctx.assert_true(player_src.contains("_update_landing"), "player landing juice present")
 	ctx.assert_true(player_src.contains("FX.trauma_offset"), "player uses trauma shake")
 	ctx.assert_true(enemy_src.contains("hitmarker(true)"), "enemy.gd fires kill marker")
-	ctx.assert_true(enemy_src.contains("CHARGE_TIME"), "enemy charge telegraph const")
+	ctx.assert_true(enemy_src.contains("charge_time"), "enemy charge telegraph duration (exported tunable)")
 	ctx.assert_true(enemy_src.contains("_update_telegraph"), "enemy telegraph tick")
 	ctx.assert_true(ch_src.contains("crosshair_gap"), "crosshair uses shared gap fn")
 
@@ -146,6 +146,27 @@ func run(ctx):
 			gun_mesh_count += 1
 	ctx.assert_gte(gun_mesh_count, 20, "rifle viewmodel has layered geometry")
 
+	ctx.suite("VisualFX: floating enemy health bar contract")
+	var enemy_scene_src := _read("res://scenes/enemy.tscn")
+	var health_bar_scene_src := _read("res://scenes/enemy_health_bar.tscn")
+	var health_bar_script_src := _read("res://scripts/enemy_health_bar.gd")
+	ctx.assert_not_null(load("res://scenes/enemy_health_bar.tscn"), "enemy health bar scene loads")
+	for node_name in ["FlightHardware", "FlightRing", "StabilizerL", "StabilizerR", "FinL", "FinR"]:
+		ctx.assert_true(enemy_scene_src.contains("name=\"%s\"" % node_name),
+			"floating enemy detail %s present" % node_name)
+	ctx.assert_true(enemy_scene_src.contains("res://scenes/enemy_health_bar.tscn"),
+		"enemy scene uses separate health bar scene")
+	ctx.assert_true(health_bar_scene_src.contains("name=\"Background\""),
+		"health bar background element present")
+	ctx.assert_true(health_bar_scene_src.contains("name=\"Fill\""),
+		"health bar fill element present")
+	ctx.assert_true(health_bar_scene_src.contains("name=\"Label\""),
+		"health bar label element present")
+	ctx.assert_true(health_bar_script_src.contains("func set_health"),
+		"health bar exposes set_health(current, max)")
+	ctx.assert_true(enemy_src.contains("health_bar.set_health"),
+		"enemy updates health bar on damage")
+
 	ctx.suite("VisualFX: world detail wiring")
 	var world_src := _read("res://scripts/world.gd")
 	ctx.assert_true(world_src.contains("spawn_environment_details"), "world detail scatter fn")
@@ -153,6 +174,25 @@ func run(ctx):
 	ctx.assert_true(world_src.contains("_make_noise_material"), "procedural noise materials")
 	ctx.assert_true(world_src.contains("MultiMesh"), "multimesh scatter present")
 	ctx.assert_true(world_src.contains("_lift_player_above_terrain"), "terrain-safe spawn helper")
+
+	ctx.suite("VisualFX: living ground contract (0.7.0)")
+	ctx.assert_true(world_src.contains("func _terrain_tint("), "biome tint fn present")
+	ctx.assert_true(world_src.contains("ARRAY_COLOR"), "terrain bakes vertex colors")
+	ctx.assert_true(world_src.contains("colors[i] = _terrain_tint("), "terrain loops tint into vertex colors")
+	ctx.assert_true(world_src.contains("TERRAIN_LICHEN"), "lichen tint constant present")
+	ctx.assert_true(world_src.contains("_patch_noise"), "patch noise drives biomes")
+	ctx.assert_true(world_src.contains("func _biased_point("), "center-biased scatter helper")
+	ctx.assert_true(world_src.contains("func spawn_ambient_wind("), "ambient wind spawner")
+	ctx.assert_true(world_src.contains("GPUParticles3D"), "wind uses GPU particles")
+	ctx.assert_true(world_src.contains("_wind.global_position = player.global_position"), "wind follows the player")
+	ctx.assert_true(world_src.contains("SnowDrift"), "snow drift layer named")
+	ctx.assert_true(world_src.contains("WindGusts"), "wind gust layer named")
+	ctx.assert_true(world_src.contains("func _make_sway_material("), "sway material fn present")
+	ctx.assert_true(world_src.contains("const SWAY_SHADER"), "custom sway shader present")
+	ctx.assert_true(world_src.contains("TIME * sway_speed"), "sway shader is time-animated")
+	ctx.assert_true(world_src.contains("IceArch"), "ice arch landmark present")
+	ctx.assert_true(world_src.contains("AetherMoss"), "glow moss scatter present")
+	ctx.assert_true(world_src.contains("FrostSpires"), "spire scatter present")
 
 	ctx.suite("VisualFX: environment + scene wiring")
 	var env_src := _read("res://default_env.tres")

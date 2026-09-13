@@ -53,11 +53,12 @@ _ready():
 - **Ground Decal:** Per shrine 14×6×14, modulate 0.1/0.9/0.6 (requires Decal support, Forward+).
 - **Gameplay:** See `docs/PERKS.md` + `shrine.gd`: heal 35 for 2 cores, redeem perks.
 
-## Enemies (Drones)
+## Enemies (Drones, 0.6.2 floating presentation)
 
 - **Count:** 14, `_spawn_one_enemy(at_pos=null)`. If no pos: angle 0..TAU, dist `80..756` (`*0.42`), Y ray to ground + `10+2..7` else 10. If at_pos (on kill): `pos + rand -30..30 x/z, +10 y`.
 - **Respawn:** `on_enemy_killed(pos)`: `await timer 7..13`, if not inside tree return, if alive < enemy_count respawn near kill pos.
-- **Scene:** `enemy.tscn` CharacterBody3D group enemy layer 4, Sphere 0.52, Body SphereMesh 0.52 + Eye 0.14 + Omni red 1.8/6.
+- **Scene:** `enemy.tscn` CharacterBody3D group enemy layer 4, Sphere 0.52, Body SphereMesh 0.52 + Eye 0.14 + Omni red 1.8/6. `FlightHardware` adds a rotating cyan outer ring, side stabilizers, and fins around the gyro/eye/pod body so the drone reads clearly through fog and at speed.
+- **Health UI:** Each drone instances the separate `enemy_health_bar.tscn` billboard above its body. Its `Background`, `Fill`, `FillHighlight`, and `Label` are independent presentation elements. `enemy.gd` feeds `set_health(health, max_health)` on spawn and damage; the bar shifts green → amber → red as health falls and shows `DRONE` plus a percent.
 - **AI:** See `docs/ARCHITECTURE.md` + `enemy.gd` — chase >28, strafe <14, orbit else, hover bob 2.2 rad/s 0.6 amp, ray to ground to hover 6 + bob.
 - **Combat:** LOS ray from `eye 0.3 up`, shoot if dist<85 and LOS clear (or collider in player group), cooldown 1.1..2.0 else 0.35, damage 12, tracer cylinder 0.04.
 
@@ -83,4 +84,4 @@ Seed 999.
 
 ## Tests
 
-`tests/test_world.gd` checks `get_height` determinism, hill counts, spawn ranges, ray snapping assumptions. Headless: terrain generation not executed (requires tree/physics) — tests call `get_height` pure and verify spawn math standalone. `tests/test_visual_fx.gd` additionally greps the detail scatter / trimesh / noise-material wiring (`spawn_environment_details`, `ConcavePolygonShape3D`, `_make_noise_material`, `MultiMesh`, `_lift_player_above_terrain`).
+`tests/test_world.gd` checks `get_height` determinism, hill counts, spawn ranges, ray snapping assumptions. Headless: terrain generation not executed (requires tree/physics) — tests call `get_height` pure and verify spawn math standalone. `tests/test_visual_fx.gd` additionally greps the detail scatter / trimesh / noise-material wiring (`spawn_environment_details`, `ConcavePolygonShape3D`, `_make_noise_material`, `MultiMesh`, `_lift_player_above_terrain`) plus floating hardware and health-bar scene contracts.

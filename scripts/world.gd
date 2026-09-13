@@ -1,32 +1,102 @@
 extends Node3D
 
-# WORLD — procedural open terrain + shrines + enemy spawns
+# WORLD — procedural open terrain + shrines + enemy spawns (0.7.0 living ground)
+# 0.7.0: the displaced terrain gets per-vertex biome tinting (snow / rock /
+# aether lichen), two wind layers follow the player (snow motes + ground
+# streaks), vegetation sways and pulses in a custom vertex shader, and the
+# detail scatter is denser and biased toward the play space so the frontier
+# no longer reads as desolate.
+
+# Sway shader shared by frost fronds + glow reeds. The MultiMesh per-instance
+# color arrives as COLOR (captured into v_tint); the bend weight comes from
+# the local Y of the cone so the base stays planted.
+const SWAY_SHADER := """
+shader_type spatial;
+
+uniform vec3 tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform vec3 glow_color : source_color = vec3(0.3, 1.0, 0.75);
+uniform float glow_energy : hint_range(0.0, 4.0) = 0.0;
+uniform float sway_amp : hint_range(0.0, 0.5) = 0.06;
+uniform float sway_speed : hint_range(0.0, 5.0) = 1.4;
+uniform float base_half : hint_range(0.01, 10.0) = 0.75;
+uniform float pulse : hint_range(0.0, 1.0) = 0.0;
+uniform float rough : hint_range(0.0, 1.0) = 0.9;
+
+varying vec3 v_tint;
+
+void vertex() {
+	v_tint = COLOR.rgb;
+	float bend = clamp((VERTEX.y + base_half) / (2.0 * base_half), 0.0, 1.0);
+	bend *= bend;
+	float phase = TIME * sway_speed + MODEL_MATRIX[3].x * 0.21 + MODEL_MATRIX[3].z * 0.17;
+	VERTEX.x += sin(phase) * sway_amp * bend;
+	VERTEX.z += sin(phase * 0.73 + 1.7) * sway_amp * 0.7 * bend;
+}
+
+void fragment() {
+	ALBEDO = tint * v_tint;
+	ROUGHNESS = rough;
+	METALLIC = 0.0;
+	if (glow_energy > 0.0) {
+		float p = 1.0 + pulse * sin(TIME * 1.9 + MODEL_MATRIX[3].x * 0.37 + MODEL_MATRIX[3].z * 0.29);
+		EMISSION = glow_color * glow_energy * p;
+	}
+}
+"""
+
+# biome tints multiply the terrain albedo (vertex_color_use_as_albedo)
+const TERRAIN_SNOW := Color(1.05, 1.08, 1.16)
+const TERRAIN_ROCK := Color(0.50, 0.55, 0.70)
+const TERRAIN_LICHEN := Color(0.62, 1.30, 1.10)
 
 @export var terrain_size := 1800.0
 @export var enemy_count := 14
 @export var shrine_count := 5
 
 var player: Node3D
+var _patch_noise: FastNoiseLite = null   # biome patch noise (seed 4242)
+var _sway_shader: Shader = null          # lazily built, shared by vegetation
+var _wind: GPUParticles3D = null         # drifting snow motes (follows player)
+var _gusts: GPUParticles3D = null        # ground-level wind streak layer
 
 func _ready():
 	player = get_tree().get_first_node_in_group("player")
 	if not player:
 		player = get_parent().find_child("Player", true, false)
+	_patch_noise = FastNoiseLite.new()
+	_patch_noise.seed = 4242
+	_patch_noise.frequency = 0.0016
+	_patch_noise.fractal_octaves = 3
 	generate_terrain()
 	spawn_shrines()
 	spawn_enemies()
 	spawn_props()
 	spawn_environment_details()
+	spawn_ambient_wind()
 	_lift_player_above_terrain()
 	# fog + sky setup already via WorldEnvironment in main
+
+func _process(_delta):
+	# keep the wind layers centered on the player so ambience never runs out
+	if _wind == null and _gusts == null:
+		return
+	if player == null or not is_instance_valid(player):
+		player = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return
+	if _wind:
+		_wind.global_position = player.global_position + Vector3(0, 7.0, 0)
+	if _gusts:
+		_gusts.global_position = player.global_position
 
 func generate_terrain():
 	# 0.6.0: REAL displaced terrain. Vertices follow get_height(), normals are
 	# analytic central differences, and collision is a trimesh built straight
 	# from the visible mesh (no more flat box + floating hill colliders).
+	# 0.7.0: 128×128 resolution + per-vertex biome tint (_terrain_tint).
 	var terrain := MeshInstance3D.new()
 	terrain.name = "TerrainMesh"
-	var res := 96
+	var res := 128
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(terrain_size, terrain_size)
 	plane.subdivide_width = res
@@ -38,20 +108,27 @@ func generate_terrain():
 		v.y = get_height(v.x, v.z)
 		verts[i] = v
 	arrays[Mesh.ARRAY_VERTEX] = verts
-	# analytic normals (central difference, eps 2 m) for smooth lighting
+	# analytic normals (central difference, eps 2 m) for smooth lighting +
+	# per-vertex biome tint (slope from normal.y, height and patch noise)
 	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
 	normals.resize(verts.size())
+	colors.resize(verts.size())
 	for i in verts.size():
 		var v: Vector3 = verts[i]
 		var e := 2.0
 		var dx := get_height(v.x + e, v.z) - get_height(v.x - e, v.z)
 		var dz := get_height(v.x, v.z + e) - get_height(v.x, v.z - e)
-		normals[i] = Vector3(-dx, 2.0 * e, -dz).normalized()
+		var n := Vector3(-dx, 2.0 * e, -dz).normalized()
+		normals[i] = n
+		colors[i] = _terrain_tint(v.x, v.z, n.y)
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	terrain.mesh = am
-	terrain.material_override = _make_noise_material(Color(0.30, 0.34, 0.42), 0.96, 0.05, 0.0075, 12.0)
+	# noise albedo × per-vertex biome tint (helper sets vertex_color_use_as_albedo)
+	terrain.material_override = _make_noise_material(Color(0.30, 0.34, 0.42), 0.96, 0.05, 0.0075, 16.0)
 	add_child(terrain)
 
 	# trimesh collider from the same vertex data
@@ -283,10 +360,10 @@ func spawn_environment_details():
 	var half = terrain_size * 0.5
 
 	# --- solid boulders (firefight cover) ---
-	for i in 24:
-		var bx = rng.randf_range(-half*0.95, half*0.95)
-		var bz = rng.randf_range(-half*0.95, half*0.95)
-		if Vector2(bx, bz).length() < 45: continue
+	for i in 30:
+		var bp := _biased_point(rng, half, 45.0)
+		var bx = bp.x
+		var bz = bp.y
 		var br = rng.randf_range(2.2, 5.5)
 		var boulder = MeshInstance3D.new()
 		var bm := SphereMesh.new()
@@ -317,10 +394,11 @@ func spawn_environment_details():
 	rock_mesh.radial_segments = 8
 	rock_mesh.rings = 4
 	rock_mesh.material = _make_noise_material(Color(0.24, 0.27, 0.34), 0.93, 0.08, 0.05, 2.0)
-	var rock_mm := _make_multimesh("RockField", rock_mesh, 190)
-	for i in 190:
-		var rx = rng.randf_range(-half*0.98, half*0.98)
-		var rz = rng.randf_range(-half*0.98, half*0.98)
+	var rock_mm := _make_multimesh("RockField", rock_mesh, 320)
+	for i in 320:
+		var rp := _biased_point(rng, half, 30.0)
+		var rx = rp.x
+		var rz = rp.y
 		var rb := Basis.from_euler(Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(0, TAU), rng.randf_range(-0.4, 0.4))).scaled(Vector3.ONE * rng.randf_range(0.4, 2.0))
 		rock_mm.multimesh.set_instance_transform(i, Transform3D(rb, Vector3(rx, get_height(rx, rz) + 0.15, rz)))
 		rock_mm.multimesh.set_instance_color(i, Color(0.8, 0.85, 1.0).lerp(Color.WHITE, rng.randf()) * rng.randf_range(0.7, 1.1))
@@ -333,28 +411,29 @@ func spawn_environment_details():
 	shard_mesh.height = 2.6
 	shard_mesh.radial_segments = 7
 	shard_mesh.material = _make_noise_material(Color(0.45, 0.8, 1.0), 0.25, 0.0, 0.05, 2.0, Color(0.35, 0.9, 1.0), 1.4)
-	var shard_mm := _make_multimesh("IceShards", shard_mesh, 96)
-	for i in 96:
-		var sx = rng.randf_range(-half*0.97, half*0.97)
-		var sz = rng.randf_range(-half*0.97, half*0.97)
+	var shard_mm := _make_multimesh("IceShards", shard_mesh, 150)
+	for i in 150:
+		var sp := _biased_point(rng, half, 35.0)
+		var sx = sp.x
+		var sz = sp.y
 		var ss = rng.randf_range(0.5, 1.7)
 		var sb := Basis.from_euler(Vector3(rng.randf_range(-0.28, 0.28), rng.randf_range(0, TAU), rng.randf_range(-0.28, 0.28))).scaled(Vector3.ONE * ss)
 		shard_mm.multimesh.set_instance_transform(i, Transform3D(sb, Vector3(sx, get_height(sx, sz) + ss * 0.8, sz)))
 		shard_mm.multimesh.set_instance_color(i, Color(0.85, 0.97, 1.0) * rng.randf_range(0.8, 1.15))
 	add_child(shard_mm)
 
-	# --- frost fronds (vegetation, clustered) ---
+	# --- frost fronds (vegetation, clustered, swaying) ---
 	var frond_mesh := CylinderMesh.new()
 	frond_mesh.top_radius = 0.0
 	frond_mesh.bottom_radius = 0.14
 	frond_mesh.height = 1.5
 	frond_mesh.radial_segments = 5
-	frond_mesh.material = _make_noise_material(Color(0.32, 0.6, 0.55), 0.85, 0.0, 0.09, 2.6, Color(0.45, 1.0, 0.8), 0.5)
+	frond_mesh.material = _make_sway_material(Color(0.34, 0.62, 0.56), Color(0.45, 1.0, 0.8), 0.5, 0.05, 1.2, 0.75, 0.25)
 	var clusters: Array[Vector2] = []
-	for i in 40:
-		clusters.append(Vector2(rng.randf_range(-half*0.95, half*0.95), rng.randf_range(-half*0.95, half*0.95)))
-	var frond_mm := _make_multimesh("FrostFronds", frond_mesh, 440)
-	for ci in 40:
+	for i in 72:
+		clusters.append(_biased_point(rng, half, 40.0))
+	var frond_mm := _make_multimesh("FrostFronds", frond_mesh, 792)
+	for ci in 72:
 		var cc: Vector2 = clusters[ci]
 		for fi in 11:
 			var fx = cc.x + rng.randf_range(-6.0, 6.0)
@@ -366,40 +445,64 @@ func spawn_environment_details():
 			frond_mm.multimesh.set_instance_color(ii, Color(0.75, 1.0, 0.9) * rng.randf_range(0.7, 1.1))
 	add_child(frond_mm)
 
-	# --- glow reeds + a few accent lights ---
+	# --- aether moss (glowing lichen lenses hugging the surface) ---
+	var moss_mesh := SphereMesh.new()
+	moss_mesh.radius = 1.5
+	moss_mesh.height = 0.4
+	moss_mesh.radial_segments = 12
+	moss_mesh.rings = 6
+	moss_mesh.material = _make_noise_material(Color(0.35, 0.85, 0.75), 0.5, 0.0, 0.06, 3.0, Color(0.30, 1.0, 0.80), 1.1)
+	var moss_mm := _make_multimesh("AetherMoss", moss_mesh, 216)
+	moss_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var moss_i := 0
+	for ci in 72:
+		var cc: Vector2 = clusters[ci]
+		for _k in 3:
+			var mx = cc.x + rng.randf_range(-7.0, 7.0)
+			var mz = cc.y + rng.randf_range(-7.0, 7.0)
+			var ms = rng.randf_range(0.5, 1.3)
+			var mb := Basis.from_euler(Vector3(0.0, rng.randf_range(0, TAU), 0.0)).scaled(Vector3(ms, ms * 0.6, ms))
+			moss_mm.multimesh.set_instance_transform(moss_i, Transform3D(mb, Vector3(mx, get_height(mx, mz) - 0.05, mz)))
+			moss_mm.multimesh.set_instance_color(moss_i, Color(0.55, 1.0, 0.85).lerp(Color(0.35, 0.9, 1.0), rng.randf()) * rng.randf_range(0.7, 1.05))
+			moss_i += 1
+	add_child(moss_mm)
+
+	# --- glow reeds (swaying emissive stalks) + accent lights on moss beds ---
 	var reed_mesh := CylinderMesh.new()
 	reed_mesh.top_radius = 0.015
 	reed_mesh.bottom_radius = 0.06
 	reed_mesh.height = 2.4
 	reed_mesh.radial_segments = 5
-	reed_mesh.material = _make_noise_material(Color(0.25, 0.9, 0.7), 0.6, 0.0, 0.07, 2.0, Color(0.3, 1.0, 0.75), 1.6)
-	var reed_mm := _make_multimesh("GlowReeds", reed_mesh, 60)
-	for i in 60:
-		var gx = rng.randf_range(-half*0.9, half*0.9)
-		var gz = rng.randf_range(-half*0.9, half*0.9)
+	reed_mesh.material = _make_sway_material(Color(0.25, 0.9, 0.72), Color(0.3, 1.0, 0.75), 1.6, 0.07, 1.0, 1.2, 0.35, 0.6)
+	var reed_mm := _make_multimesh("GlowReeds", reed_mesh, 120)
+	for i in 120:
+		var rp2 := _biased_point(rng, half, 40.0)
+		var gx = rp2.x
+		var gz = rp2.y
 		var gs = rng.randf_range(0.5, 1.6)
 		var gb := Basis.from_euler(Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0, TAU), rng.randf_range(-0.2, 0.2))).scaled(Vector3.ONE * gs)
 		reed_mm.multimesh.set_instance_transform(i, Transform3D(gb, Vector3(gx, get_height(gx, gz) + gs * 1.0, gz)))
+		reed_mm.multimesh.set_instance_color(i, Color(0.85, 1.0, 0.9) * rng.randf_range(0.8, 1.1))
 	add_child(reed_mm)
-	for i in 5:
-		var lx = rng.randf_range(-half*0.75, half*0.75)
-		var lz = rng.randf_range(-half*0.75, half*0.75)
+	for i in 8:
+		var cc: Vector2 = clusters[(i * 9) % 72]
 		var reed_light := OmniLight3D.new()
 		reed_light.light_color = Color(0.3, 1.0, 0.75)
 		reed_light.light_energy = 1.1
 		reed_light.omni_range = 9.0
 		reed_light.shadow_enabled = false
-		reed_light.position = Vector3(lx, get_height(lx, lz) + 1.6, lz)
+		reed_light.position = Vector3(cc.x, get_height(cc.x, cc.y) + 1.6, cc.y)
 		add_child(reed_light)
 
 	# --- wreck plates (half-buried hull fragments) ---
 	var plate_mesh := BoxMesh.new()
 	plate_mesh.size = Vector3(3.2, 0.18, 2.2)
 	plate_mesh.material = _make_noise_material(Color(0.2, 0.21, 0.25), 0.55, 0.6, 0.04, 2.0)
-	var plate_mm := _make_multimesh("WreckPlates", plate_mesh, 50)
-	for i in 50:
-		var wx = rng.randf_range(-half*0.96, half*0.96)
-		var wz = rng.randf_range(-half*0.96, half*0.96)
+	var plate_mm := _make_multimesh("WreckPlates", plate_mesh, 70)
+	for i in 70:
+		var wp := _biased_point(rng, half, 60.0)
+		var wx = wp.x
+		var wz = wp.y
 		var wb := Basis.from_euler(Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(0, TAU), rng.randf_range(-0.4, 0.4)))
 		plate_mm.multimesh.set_instance_transform(i, Transform3D(wb, Vector3(wx, get_height(wx, wz) + 0.14, wz)))
 		plate_mm.multimesh.set_instance_color(i, Color(0.7, 0.75, 0.85) * rng.randf_range(0.6, 1.0))
@@ -409,13 +512,62 @@ func spawn_environment_details():
 	var beam_mesh := BoxMesh.new()
 	beam_mesh.size = Vector3(0.5, 0.5, 8.0)
 	beam_mesh.material = _make_noise_material(Color(0.18, 0.19, 0.23), 0.6, 0.65, 0.04, 2.0)
-	var beam_mm := _make_multimesh("WreckBeams", beam_mesh, 26)
-	for i in 26:
-		var ex = rng.randf_range(-half*0.96, half*0.96)
-		var ez = rng.randf_range(-half*0.96, half*0.96)
+	var beam_mm := _make_multimesh("WreckBeams", beam_mesh, 34)
+	for i in 34:
+		var ep := _biased_point(rng, half, 60.0)
+		var ex = ep.x
+		var ez = ep.y
 		var eb := Basis.from_euler(Vector3(rng.randf_range(0.3, 1.1), rng.randf_range(0, TAU), rng.randf_range(-0.6, 0.6)))
 		beam_mm.multimesh.set_instance_transform(i, Transform3D(eb, Vector3(ex, get_height(ex, ez) + 0.9, ez)))
 	add_child(beam_mm)
+
+	# --- frost spires (tall ice-rock needles; vertical landmarks) ---
+	var spire_mesh := CylinderMesh.new()
+	spire_mesh.top_radius = 0.05
+	spire_mesh.bottom_radius = 0.9
+	spire_mesh.height = 10.0
+	spire_mesh.radial_segments = 6
+	spire_mesh.material = _make_noise_material(Color(0.33, 0.40, 0.52), 0.85, 0.05, 0.03, 3.0, Color(0.30, 0.75, 1.0), 0.35)
+	var spire_mm := _make_multimesh("FrostSpires", spire_mesh, 26)
+	for i in 26:
+		var sp2 := _biased_point(rng, half, 90.0)
+		var sp_y = get_height(sp2.x, sp2.y)
+		var ss = rng.randf_range(0.55, 1.5)
+		var sb := Basis.from_euler(Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0, TAU), rng.randf_range(-0.12, 0.12))).scaled(Vector3(ss, ss, ss))
+		spire_mm.multimesh.set_instance_transform(i, Transform3D(sb, Vector3(sp2.x, sp_y + 10.0 * ss * 0.42, sp2.y)))
+		spire_mm.multimesh.set_instance_color(i, Color(0.85, 0.95, 1.0) * rng.randf_range(0.75, 1.05))
+	add_child(spire_mm)
+
+	# --- glacial ice arches (3 collidable landmarks) ---
+	for i in 3:
+		var ap := _biased_point(rng, half, 240.0)
+		var ay = get_height(ap.x, ap.y)
+		var arch_basis := Basis(Vector3.UP, rng.randf_range(0, TAU)) * Basis(Vector3.RIGHT, PI * 0.5)
+		var tor := TorusMesh.new()
+		# Godot torus: tube-center radius = (inner + outer) / 2, thickness = (outer - inner) / 2
+		tor.inner_radius = 5.5
+		tor.outer_radius = 7.7
+		tor.rings = 28
+		tor.ring_segments = 8
+		var arch := MeshInstance3D.new()
+		arch.name = "IceArch%d" % i
+		arch.mesh = tor
+		arch.material_override = _make_noise_material(Color(0.50, 0.75, 0.95), 0.3, 0.0, 0.04, 2.0, Color(0.35, 0.85, 1.0), 1.0)
+		arch.transform = Transform3D(arch_basis, Vector3(ap.x, ay + 0.8, ap.y))
+		add_child(arch)
+		# leg colliders so crashing into an arch leg actually stops you
+		var arch_r: float = (tor.inner_radius + tor.outer_radius) * 0.5
+		for s in [-1.0, 1.0]:
+			var leg_body := StaticBody3D.new()
+			leg_body.collision_layer = 1
+			leg_body.collision_mask = 0
+			leg_body.position = arch.position + arch_basis * Vector3(s * arch_r, -0.2, 0.0)
+			var leg_cs := CollisionShape3D.new()
+			var leg_box := BoxShape3D.new()
+			leg_box.size = Vector3(1.8, 5.0, 1.8)
+			leg_cs.shape = leg_box
+			leg_body.add_child(leg_cs)
+			add_child(leg_body)
 
 	# --- half-buried crashed hull landmark ---
 	var hull_x := 300.0
@@ -475,6 +627,143 @@ func spawn_environment_details():
 	leak.position = hull_main.position + Vector3(4.0, 1.8, 5.6)
 	leak.rotation = hull_main.rotation
 	add_child(leak)
+
+func _terrain_tint(x: float, z: float, ny: float) -> Color:
+	# 0.7.0 biome tint per terrain vertex: snow fields, exposed rock on steep
+	# walls, teal aether lichen in low noise-rich basins. Multiplies the terrain
+	# albedo because the noise material sets vertex_color_use_as_albedo.
+	var slope: float = clamp((1.0 - ny) * 3.2, 0.0, 1.0)
+	var patch: float = 0.5
+	if _patch_noise != null:
+		patch = _patch_noise.get_noise_2d(x, z) * 0.5 + 0.5
+	var basin: float = clamp(0.55 - get_height(x, z) * 0.018, 0.0, 1.0)
+	var rock_f: float = clamp(slope * 0.95 + patch * 0.35 - 0.22, 0.0, 1.0)
+	var moss_f: float = clamp(patch * 1.2 + basin * 0.5 - slope * 1.4 - 0.40, 0.0, 1.0)
+	var col: Color = TERRAIN_SNOW.lerp(TERRAIN_ROCK, rock_f)
+	col = col.lerp(TERRAIN_LICHEN, moss_f)
+	return col * (0.9 + patch * 0.2)
+
+func _biased_point(rng: RandomNumberGenerator, half: float, min_r: float) -> Vector2:
+	# 0.7.0 scatter: uniform angle, radius biased toward the play space so the
+	# 1800 m map reads dense around the spawn instead of empty everywhere.
+	var ang := rng.randf_range(0.0, TAU)
+	var rmax := half * 0.96
+	var rad := min_r + (rmax - min_r) * pow(rng.randf(), 1.8)
+	return Vector2(cos(ang) * rad, sin(ang) * rad)
+
+func spawn_ambient_wind():
+	# 0.7.0: two world-space wind layers that follow the player in _process —
+	# fine drifting snow motes + fast ground-level streaks. Pure ambience:
+	# no collision, no gameplay effect (fixed_fps 30, one draw pass each).
+	var dot_quad := QuadMesh.new()
+	dot_quad.size = Vector2(0.075, 0.075)
+	dot_quad.material = _make_mote_material(0.6)
+	_wind = GPUParticles3D.new()
+	_wind.name = "SnowDrift"
+	_wind.amount = 720
+	_wind.lifetime = 9.0
+	_wind.preprocess = 9.0
+	_wind.fixed_fps = 30
+	_wind.local_coords = false
+	_wind.visibility_aabb = AABB(Vector3(-95, -30, -95), Vector3(190, 60, 190))
+	_wind.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mote_pm := ParticleProcessMaterial.new()
+	mote_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	mote_pm.emission_box_extents = Vector3(60, 18, 60)
+	mote_pm.direction = Vector3(0.9, -0.35, 0.35).normalized()
+	mote_pm.spread = 22.0
+	mote_pm.initial_velocity_min = 1.2
+	mote_pm.initial_velocity_max = 3.4
+	mote_pm.gravity = Vector3(0.4, -0.8, 0.15)
+	mote_pm.turbulence_enabled = true
+	mote_pm.turbulence_noise_strength = 0.6
+	mote_pm.turbulence_noise_scale = 2.2
+	mote_pm.scale_min = 0.5
+	mote_pm.scale_max = 1.6
+	mote_pm.color_ramp = _fade_ramp(0.55)
+	_wind.process_material = mote_pm
+	_wind.draw_pass_1 = dot_quad
+	add_child(_wind)
+
+	var streak_quad := QuadMesh.new()
+	streak_quad.size = Vector2(0.7, 0.14)
+	streak_quad.material = _make_mote_material(0.8)
+	_gusts = GPUParticles3D.new()
+	_gusts.name = "WindGusts"
+	_gusts.amount = 90
+	_gusts.lifetime = 1.6
+	_gusts.preprocess = 1.6
+	_gusts.fixed_fps = 30
+	_gusts.local_coords = false
+	_gusts.visibility_aabb = AABB(Vector3(-100, -8, -100), Vector3(200, 18, 200))
+	_gusts.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var gust_pm := ParticleProcessMaterial.new()
+	gust_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	gust_pm.emission_box_extents = Vector3(55, 2.5, 55)
+	gust_pm.direction = Vector3(0.92, 0.04, 0.38).normalized()
+	gust_pm.spread = 8.0
+	gust_pm.initial_velocity_min = 14.0
+	gust_pm.initial_velocity_max = 24.0
+	gust_pm.gravity = Vector3(0.0, -0.4, 0.0)
+	gust_pm.scale_min = 0.6
+	gust_pm.scale_max = 1.6
+	gust_pm.color_ramp = _fade_ramp(0.35)
+	_gusts.process_material = gust_pm
+	_gusts.draw_pass_1 = streak_quad
+	add_child(_gusts)
+
+func _fade_ramp(alpha: float) -> GradientTexture1D:
+	# soft in/out alpha over the particle lifetime
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.15, 0.72, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1, 1, 1, 0), Color(1, 1, 1, alpha), Color(1, 1, 1, alpha), Color(1, 1, 1, 0)])
+	var tex := GradientTexture1D.new()
+	tex.gradient = grad
+	return tex
+
+func _make_mote_material(alpha: float) -> StandardMaterial3D:
+	# unshaded soft dot used by both wind layers (snow drift quad)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = _soft_dot_texture()
+	mat.albedo_color = Color(1, 1, 1, alpha)
+	mat.disable_receive_shadows = true
+	return mat
+
+func _soft_dot_texture() -> GradientTexture2D:
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.set_color(1, Color(1, 1, 1, 0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	tex.width = 64
+	tex.height = 64
+	return tex
+
+func _make_sway_material(tint: Color, glow: Color, glow_energy: float, sway_amp: float,
+		sway_speed: float, base_half: float, pulse: float, rough := 0.9) -> ShaderMaterial:
+	# 0.7.0: vegetation material — wind sway + glow pulse, per-instance color.
+	if _sway_shader == null:
+		_sway_shader = Shader.new()
+		_sway_shader.code = SWAY_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = _sway_shader
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("glow_color", glow)
+	mat.set_shader_parameter("glow_energy", glow_energy)
+	mat.set_shader_parameter("sway_amp", sway_amp)
+	mat.set_shader_parameter("sway_speed", sway_speed)
+	mat.set_shader_parameter("base_half", base_half)
+	mat.set_shader_parameter("pulse", pulse)
+	mat.set_shader_parameter("rough", rough)
+	return mat
 
 func _make_multimesh(mm_name: String, mesh: Mesh, count: int) -> MultiMeshInstance3D:
 	var mm := MultiMeshInstance3D.new()

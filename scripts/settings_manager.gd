@@ -22,6 +22,7 @@ var defaults := {
 		"shadows": 2, # 0 Off, 1 Low, 2 Medium, 3 High
 		"volumetric_fog": true,
 		"fog_enabled": true,  # regular distance fog — separate toggle for visibility
+		"fog_density": 0.003, # distance fog thickness (matches default_env.tres)
 		"glow": true,
 		"brightness": 1.0, # 0.7-1.3 maps to tonemap exposure
 		"preset": "custom", # low / medium / high / laptop / custom
@@ -36,6 +37,7 @@ var defaults := {
 		"mouse_sens": 1.0, # 0.2 .. 3.0 multiplier on 0.0022 base
 		"invert_y": false,
 		"fov_slider": 90,
+		"camera_mode": "first_person", # first_person / third_person
 	}
 }
 
@@ -46,6 +48,15 @@ func _ready():
 	_ensure_buses()
 	load_settings()
 	apply_all()
+	# Re-apply video settings whenever a WorldEnvironment / DirectionalLight3D
+	# enters the tree. The Main Menu has none, so without this hook toggles
+	# changed there (fog / glow / brightness / shadows) never reached the game
+	# scene — they only showed up after the user touched a slider in-game.
+	get_tree().node_added.connect(_on_node_added)
+
+func _on_node_added(node: Node):
+	if node is WorldEnvironment or node is DirectionalLight3D:
+		call_deferred("_apply_video_deferred")
 
 # --- Bus setup ---
 func _ensure_buses():
@@ -95,6 +106,9 @@ func load_settings():
 	# load extra keys not in defaults (e.g. controls.bindings)
 	if cfg.has_section("controls") and cfg.has_section_key("controls", "bindings"):
 		settings["controls"]["bindings"] = cfg.get_value("controls", "bindings")
+	var camera_mode := str(settings["controls"].get("camera_mode", "first_person"))
+	if camera_mode not in ["first_person", "third_person"]:
+		settings["controls"]["camera_mode"] = "first_person"
 	print("[Settings] loaded from ", PATH, ": ", settings)
 
 func save_settings():
@@ -197,21 +211,23 @@ func apply_video():
 func _apply_video_deferred():
 	if not settings.has("video"): return
 	var v = settings["video"]
-	# Find WorldEnvironment
-	var env_node = get_tree().current_scene
-	if env_node:
-		env_node = env_node.find_child("WorldEnvironment", true, false)
-		if env_node and env_node.environment:
-			var env = env_node.environment
-			# volumetric fog
-			env.volumetric_fog_enabled = bool(v.get("volumetric_fog", true))
-			# regular distance fog (visibility toggle — separate from volumetric)
-			env.fog_enabled = bool(v.get("fog_enabled", true))
-			# glow
-			env.glow_enabled = bool(v["glow"])
-			# brightness via tonemap exposure
-			var bright = float(v["brightness"])
-			env.tonemap_exposure = bright
+	# Apply environment settings to every WorldEnvironment in the scene
+	var scene = get_tree().current_scene
+	if scene:
+		for env_node in scene.find_children("*", "WorldEnvironment", true, false):
+			if env_node.environment:
+				var env = env_node.environment
+				# volumetric fog
+				env.volumetric_fog_enabled = bool(v.get("volumetric_fog", true))
+				# regular distance fog (visibility toggle — separate from volumetric)
+				env.fog_enabled = bool(v.get("fog_enabled", true))
+				# distance fog thickness
+				env.fog_density = clampf(float(v.get("fog_density", 0.003)), 0.0, 0.05)
+				# glow
+				env.glow_enabled = bool(v["glow"])
+				# brightness via tonemap exposure
+				var bright = float(v["brightness"])
+				env.tonemap_exposure = bright
 	# Shadows
 	var light = get_tree().current_scene
 	if light:
@@ -231,11 +247,10 @@ func _apply_video_deferred():
 				3:
 					light.shadow_enabled = true
 					light.directional_shadow_blend_splits = true
-	# Apply FOV to player cam if in game
+	# Apply FOV to both player cameras if in game
 	var player = get_tree().get_first_node_in_group("player")
 	if player:
-		var cam = player.find_child("Camera3D", true, false)
-		if cam:
+		for cam in player.find_children("*", "Camera3D", true, false):
 			cam.fov = float(v["fov"])
 
 func apply_audio():

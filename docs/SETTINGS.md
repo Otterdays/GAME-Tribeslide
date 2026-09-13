@@ -8,6 +8,7 @@ Video/Audio/Controls via `Settings` autoload (`user://settings.cfg` ConfigFile).
 - `_ready`: `_ensure_buses()` → `load_settings()` → `apply_all()`. `load_settings` coerces `Vector2i` strings and lazy `controls.bindings`.
 - `set_s(section,key,value,apply_now,save_now)` emits `setting_changed`, saves, dispatches `apply_video/audio/controls`.
 - Deferred `video` (fog/glow/brightness/shadows/fov) needs `WorldEnvironment`/`DirectionalLight`/`player.Camera3D` — headless guards `current_scene==null`.
+- Since 0.6.2 `Settings` connects `node_added` and re-applies video whenever a `WorldEnvironment`/`DirectionalLight3D` enters the tree — fog/glow/brightness/shadows toggled in the menu now reach `game.tscn` on load (before, they only applied after an in-game nudge).
 
 ## Video Table
 
@@ -21,6 +22,8 @@ Video/Audio/Controls via `Settings` autoload (`user://settings.cfg` ConfigFile).
 | `fov` | int | 70-100 | `Camera3D.fov` |
 | `shadows` | int | 0 Off,1 Low,2 Med,3 High | `DirectionalLight.shadow_enabled+blend_splits` |
 | `volumetric_fog` | bool | | `Environment.volumetric_fog_enabled` |
+| `fog_enabled` | bool | | `Environment.fog_enabled` — distance fog; separate toggle from volumetric |
+| `fog_density` | float | 0.001-0.012 | `Environment.fog_density` — distance fog thickness (clamped 0-0.05) |
 | `glow` | bool | | `Environment.glow_enabled` |
 | `brightness` | float | 0.7-1.3 | `Environment.tonemap_exposure` |
 
@@ -51,4 +54,9 @@ Headless: `load_settings` works, `apply_video` deferred guards null scene — te
 
 ## Panel Notes
 
-`settings_panel.gd` 780×560 `TabContainer` — `set_block_signals(true)` in `_refresh_from_settings` prevents 6× spam saves on boot (fixed). Test via `check_main_menu.gd` for InputMap presence; add `test_settings_manager.gd` for cfg round-trip.
+`settings_panel.gd` 780×560 `TabContainer` (VIDEO / AUDIO / CONTROLS), instantiated by `main_menu.gd` / `pause_menu.gd` via `preload(...).new()`, emits `closed`.
+
+- Styling helpers: `_style_panel` / `_style_tabs` / `_style_button` / `_style_slider` / `_card` / `_section_header` / `_make_toggle`. Sections are cards, toggles are switch-style `CheckButton`s with description lines, the active quality preset is highlighted (`_refresh_preset_buttons`).
+- VIDEO sections: DISPLAY (resolution / window / vsync / msaa / fps / fov / brightness), QUALITY (shadows), ATMOSPHERE (distance fog + density + volumetric fog + glow), QUALITY PRESETS (low/medium/high/laptop/ultra + MAX EVERYTHING).
+- ATMOSPHERE: `DistFogCheck` + `FogDensitySlider`/`FogDensityLab` dim when distance fog is off (`_fog_density_enabled`); `FogCheck` = volumetric. Node names are a contract — `_refresh_from_settings` resolves them via `find_child` — keep them when editing.
+- `set_block_signals(true)` in `_refresh_from_settings` prevents 6× spam saves on boot (fixed). Test via `check_main_menu.gd` for InputMap presence; `tests/test_settings_panel.gd` covers the fog toggles + auto-apply hook/`fog_density` wiring (source contract).

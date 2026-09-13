@@ -790,7 +790,8 @@ func _feed_crosshair(p) -> void:
 	crosshair.heat_ratio = clampf(p.heat / HEAT_MAX, 0.0, 1.0)
 	crosshair.aim_blend = p.aim_blend
 	var locked := false
-	var ray = p.get_node_or_null("Head/Camera3D/RayCast3D")
+	var ray_path := "ThirdPersonRig/ThirdPersonCamera/RayCast3D" if p.has_method("is_third_person") and p.is_third_person() else "Head/Camera3D/RayCast3D"
+	var ray = p.get_node_or_null(ray_path)
 	if ray and ray.is_colliding():
 		var c = ray.get_collider()
 		if c and (c.is_in_group("enemy") or c.has_method("take_damage")):

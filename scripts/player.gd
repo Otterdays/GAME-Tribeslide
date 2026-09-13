@@ -6,12 +6,16 @@ const FX = preload("res://scripts/fx.gd")
 
 @onready var head: Node3D = $Head
 @onready var cam: Camera3D = $Head/Camera3D
+@onready var third_person_camera: Camera3D = $ThirdPersonRig/ThirdPersonCamera
 @onready var ray: RayCast3D = $Head/Camera3D/RayCast3D
 @onready var gun_model: MeshInstance3D = $Head/Camera3D/Gun
+@onready var view_arms: Node3D = $Head/Camera3D/Gun/ViewArms
 @onready var muzzle: Marker3D = $Head/Camera3D/Gun/Muzzle
 @onready var eject_port: Marker3D = $Head/Camera3D/Gun/EjectPort
 @onready var heat_vents: MeshInstance3D = $Head/Camera3D/Gun/HeatVents
 @onready var body_rig: Node3D = $BodyRig
+@onready var third_person_weapon: Node3D = $BodyRig/ThirdPersonWeapon
+@onready var third_person_muzzle: Marker3D = $BodyRig/ThirdPersonWeapon/ThirdPersonMuzzle
 @onready var ski_particles: GPUParticles3D = $SkiParticles
 @onready var jet_particles: GPUParticles3D = $JetParticles
 @onready var jet_smoke: GPUParticles3D = $JetSmoke
@@ -52,6 +56,9 @@ var coyote_timer := 0.0
 var has_jumped := false
 
 # 0.6.0 viewmodel / camera juice
+const CAMERA_FIRST_PERSON := "first_person"
+const CAMERA_THIRD_PERSON := "third_person"
+var camera_mode := CAMERA_FIRST_PERSON
 var is_aiming := false
 var aim_blend := 0.0
 var trauma := 0.0        # camera shake energy (decays, squared for falloff)
@@ -102,9 +109,12 @@ func _ready():
 				s.setting_changed.connect(_on_setting_changed)
 			# apply fov to cam
 			var fov = int(s.get_s("video","fov"))
-			if cam:
-				cam.fov = float(fov)
+			_apply_camera_fov(float(fov))
+			var saved_mode = str(s.get_s("controls", "camera_mode"))
+			_set_camera_mode(saved_mode, false)
 			# also watch for video fov changes
+	else:
+		_set_camera_mode(CAMERA_FIRST_PERSON, false)
 	# ski particles off by default
 	ski_particles.emitting = false
 	jet_particles.emitting = false
@@ -126,15 +136,53 @@ func _on_setting_changed(section, key, value):
 	if section == "controls" and key == "invert_y":
 		invert_y = bool(value)
 	if section == "video" and key == "fov":
-		if cam:
-			cam.fov = float(value)
+		_apply_camera_fov(float(value))
 		# also mirror to controls fov slider
 	if section == "controls" and key == "fov_slider":
-		if cam:
-			cam.fov = float(value)
+		_apply_camera_fov(float(value))
+	if section == "controls" and key == "camera_mode":
+		_set_camera_mode(str(value), false)
+
+func _apply_camera_fov(value: float) -> void:
+	if cam:
+		cam.fov = value
+	if third_person_camera:
+		third_person_camera.fov = value
+
+func _active_camera() -> Camera3D:
+	return third_person_camera if camera_mode == CAMERA_THIRD_PERSON else cam
+
+func is_third_person() -> bool:
+	return camera_mode == CAMERA_THIRD_PERSON
+
+func _set_camera_mode(mode: String, persist: bool = false) -> void:
+	if mode != CAMERA_THIRD_PERSON:
+		mode = CAMERA_FIRST_PERSON
+	camera_mode = mode
+	var third := camera_mode == CAMERA_THIRD_PERSON
+	if cam:
+		cam.current = not third
+	if third_person_camera:
+		third_person_camera.current = third
+	if gun_model:
+		gun_model.visible = not third
+	if view_arms:
+		view_arms.visible = not third
+	if third_person_weapon:
+		third_person_weapon.visible = third
+	if persist:
+		var settings_node = get_node_or_null("/root/Settings")
+		if settings_node and settings_node.has_method("set_s"):
+			settings_node.set_s("controls", "camera_mode", camera_mode)
 
 func _input(event):
 	if is_dead:
+		return
+	if event.is_action_pressed("toggle_camera"):
+		if get_tree().paused or (hud and hud.is_redeem_open()):
+			return
+		_set_camera_mode(CAMERA_FIRST_PERSON if is_third_person() else CAMERA_THIRD_PERSON, true)
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		yaw -= event.relative.x * mouse_sens
@@ -351,7 +399,9 @@ func _physics_process(delta):
 		target_fov += 4
 	aim_blend = move_toward(aim_blend, 1.0 if is_aiming else 0.0, 7.0 * delta)
 	target_fov *= lerp(1.0, 0.72, aim_blend)
-	cam.fov = lerp(cam.fov, target_fov, 6.0 * delta)
+	var active_cam: Camera3D = _active_camera()
+	if active_cam:
+		active_cam.fov = lerp(active_cam.fov, target_fov, 6.0 * delta)
 
 	# turn-rate tracking for camera roll / ski lean (applied in _process)
 	yaw_vel = wrapf(yaw - prev_yaw, -PI, PI) / max(delta, 0.0001)
@@ -376,9 +426,12 @@ func _process(delta):
 	recoil_pitch = move_toward(recoil_pitch, 0.0, 5.5 * delta)
 	land_dip = move_toward(land_dip, 0.0, 4.5 * delta)
 	crouch_blend = move_toward(crouch_blend, 1.0 if is_crouching else 0.0, 6.0 * delta)
-	cam.position = FX.trauma_offset(trauma, shake_phase)
-	cam.position.y += -land_dip + sin(bob_t * 9.0) * 0.02 * spd_ratio * (1.0 - aim_blend)
-	cam.rotation.z = lerp(cam.rotation.z, clamp(-yaw_vel * 0.035, -0.07, 0.07) * (1.0 - aim_blend * 0.6), 7.0 * delta)
+	if is_third_person():
+		_update_third_person_camera(delta, bob_t, spd_ratio)
+	else:
+		cam.position = FX.trauma_offset(trauma, shake_phase)
+		cam.position.y += -land_dip + sin(bob_t * 9.0) * 0.02 * spd_ratio * (1.0 - aim_blend)
+		cam.rotation.z = lerp(cam.rotation.z, clamp(-yaw_vel * 0.035, -0.07, 0.07) * (1.0 - aim_blend * 0.6), 7.0 * delta)
 	head.rotation.x = pitch + recoil_pitch
 	head.position.y = lerp(head.position.y, lerp(1.55, 1.30, crouch_blend), 8.0 * delta)
 
@@ -412,6 +465,29 @@ func _process(delta):
 		var squash: float = lerp(1.0, 0.86, crouch_blend)
 		body_rig.scale = body_rig.scale.lerp(Vector3(1, squash, 1), 8.0 * delta)
 
+func _update_third_person_camera(delta: float, bob_t: float, spd_ratio: float) -> void:
+	if not third_person_camera:
+		return
+	var target := global_position + Vector3(0, 1.12, 0)
+	var yaw_basis := Basis(Vector3.UP, yaw)
+	var desired := target + yaw_basis * Vector3(2.65, 1.7, 6.2)
+	desired.y += clampf(sin(pitch) * 2.0, -2.0, 2.0)
+	var world := get_world_3d()
+	if world:
+		var query := PhysicsRayQueryParameters3D.create(target, desired)
+		query.collision_mask = 1
+		query.exclude = [get_rid()]
+		var hit: Dictionary = world.direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			desired = hit.position + hit.normal * 0.35
+	var blend := clampf(delta * 14.0, 0.0, 1.0)
+	third_person_camera.global_position = third_person_camera.global_position.lerp(desired, blend)
+	var aim_target := target + Vector3(0, clampf(tan(pitch) * 3.2, -8.0, 8.0), 0)
+	third_person_camera.look_at(aim_target, Vector3.UP)
+	third_person_camera.rotation.z = lerp(third_person_camera.rotation.z, clamp(-yaw_vel * 0.02, -0.045, 0.045), 7.0 * delta)
+	third_person_camera.global_position += FX.trauma_offset(trauma * 0.55, shake_phase)
+	third_person_camera.global_position.y += sin(bob_t * 7.0) * 0.018 * spd_ratio
+
 func _try_shoot():
 	if not can_shoot or is_dead: return
 	if hud and hud.is_redeem_open(): return
@@ -422,18 +498,22 @@ func _try_shoot():
 	# spread increases with heat and speed, tightened while aiming
 	var flat_vel = Vector3(velocity.x,0,velocity.z).length()
 	var cur_spread = (spread + heat*0.004 + flat_vel*0.00018) * lerp(1.0, 0.4, aim_blend)
-	var dir = -cam.global_transform.basis.z
+	var active_cam: Camera3D = _active_camera()
+	if not active_cam:
+		return
+	var fire_marker: Marker3D = third_person_muzzle if is_third_person() else muzzle
+	var dir = -active_cam.global_transform.basis.z
 	dir += Vector3(randf_range(-cur_spread,cur_spread), randf_range(-cur_spread,cur_spread), randf_range(-cur_spread,cur_spread))
 	dir = dir.normalized()
 	# juice: muzzle flash + ejected energy cell
-	if muzzle:
-		FX.muzzle_flash(muzzle, FX.heat_color(heat, 6.0), 6.0 - heat_ratio * 2.5, 0.9 + heat_ratio * 0.5)
-	if eject_port and root:
-		FX.vent_shard(root, eject_port.global_transform,
-			eject_port.global_transform.basis.x * randf_range(1.4, 2.4) + Vector3(0, 0.8, 0),
+	if fire_marker:
+		FX.muzzle_flash(fire_marker, FX.heat_color(heat, 6.0), 6.0 - heat_ratio * 2.5, 0.9 + heat_ratio * 0.5)
+	if root and fire_marker:
+		FX.vent_shard(root, fire_marker.global_transform,
+			fire_marker.global_transform.basis.x * randf_range(1.4, 2.4) + Vector3(0, 0.8, 0),
 			FX.heat_color(heat, 6.0))
 	# raycast
-	var from = cam.global_position
+	var from = active_cam.global_position
 	var to = from + dir * 400.0
 	var space = get_world_3d().direct_space_state
 	var q = PhysicsRayQueryParameters3D.create(from, to)
@@ -462,8 +542,8 @@ func _try_shoot():
 				hit_enemy = true
 	# juice: tracer beam + impact spray (scorch on world hits)
 	if root:
-		if muzzle:
-			FX.tracer(root, muzzle.global_position, hit_pos, FX.heat_color(heat, 6.0), 0.03)
+		if fire_marker:
+			FX.tracer(root, fire_marker.global_position, hit_pos, FX.heat_color(heat, 6.0), 0.03)
 		if hit:
 			FX.impact(root, hit_pos, hit_norm, hit_enemy)
 	if hud and hit_enemy:
@@ -503,12 +583,13 @@ func take_damage(amount, from=null):
 		# pass a relative hit angle when we know where it came from (HUD shows a blip)
 		var dir_angle := -999.0
 		if from is Vector3:
-			var to_src: Vector3 = from - cam.global_position
+			var active_cam: Camera3D = _active_camera()
+			var to_src: Vector3 = from - active_cam.global_position
 			to_src.y = 0.0
 			if to_src.length_squared() > 0.01:
-				var fwd := -cam.global_transform.basis.z
+				var fwd := -active_cam.global_transform.basis.z
 				fwd.y = 0.0
-				var rightv := cam.global_transform.basis.x
+				var rightv := active_cam.global_transform.basis.x
 				rightv.y = 0.0
 				dir_angle = atan2(to_src.dot(rightv), to_src.dot(fwd))
 		hud.hit_flash(dir_angle)

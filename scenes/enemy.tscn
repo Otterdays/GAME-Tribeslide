@@ -1,6 +1,7 @@
-[gd_scene load_steps=14 format=3 uid="uid://c8k2tribeslide_enemy"]
+[gd_scene load_steps=19 format=3 uid="uid://c8k2tribeslide_enemy"]
 
 [ext_resource type="Script" path="res://scripts/enemy.gd" id="1_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/enemy_health_bar.tscn" id="2_health_bar"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_1"]
 radius = 0.52
@@ -88,6 +89,26 @@ emission_enabled = true
 emission = Color(1, 0.25, 0.15, 1)
 emission_energy_multiplier = 3.0
 
+[sub_resource type="TorusMesh" id="TorusMesh_flight"]
+inner_radius = 0.76
+outer_radius = 0.83
+ring_segments = 20
+rings = 24
+
+[sub_resource type="BoxMesh" id="MeshFlightWing"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="BoxMesh" id="MeshFlightFin"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="MatFlight"]
+albedo_color = Color(0.03, 0.28, 0.34, 1)
+metallic = 0.75
+roughness = 0.22
+emission_enabled = true
+emission = Color(0.04, 0.8, 0.95, 1)
+emission_energy_multiplier = 2.2
+
 [node name="Enemy" type="CharacterBody3D" groups=["enemy"]]
 script = ExtResource("1_enemy")
 collision_layer = 4
@@ -161,3 +182,43 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 mesh = SubResource("CylinderMesh_disc")
 material_override = SubResource("MatGlow")
 cast_shadow = 0
+
+[node name="FlightHardware" type="Node3D" parent="Body"]
+
+[node name="FlightRing" type="MeshInstance3D" parent="Body/FlightHardware"]
+position = Vector3(0, -0.08, 0)
+mesh = SubResource("TorusMesh_flight")
+material_override = SubResource("MatFlight")
+cast_shadow = 0
+
+[node name="StabilizerL" type="MeshInstance3D" parent="Body/FlightHardware"]
+position = Vector3(-0.78, 0.02, 0.12)
+scale = Vector3(0.72, 0.06, 0.18)
+mesh = SubResource("MeshFlightWing")
+material_override = SubResource("MatPod")
+cast_shadow = 0
+
+[node name="StabilizerR" type="MeshInstance3D" parent="Body/FlightHardware"]
+position = Vector3(0.78, 0.02, 0.12)
+scale = Vector3(0.72, 0.06, 0.18)
+mesh = SubResource("MeshFlightWing")
+material_override = SubResource("MatPod")
+cast_shadow = 0
+
+[node name="FinL" type="MeshInstance3D" parent="Body/FlightHardware"]
+position = Vector3(-0.48, 0.2, 0.28)
+rotation = Vector3(0, -0.28, -0.35)
+scale = Vector3(0.16, 0.28, 0.1)
+mesh = SubResource("MeshFlightFin")
+material_override = SubResource("MatFlight")
+cast_shadow = 0
+
+[node name="FinR" type="MeshInstance3D" parent="Body/FlightHardware"]
+position = Vector3(0.48, 0.2, 0.28)
+rotation = Vector3(0, 0.28, 0.35)
+scale = Vector3(0.16, 0.28, 0.1)
+mesh = SubResource("MeshFlightFin")
+material_override = SubResource("MatFlight")
+cast_shadow = 0
+
+[node name="EnemyHealthBar" parent="." instance=ExtResource("2_health_bar")]

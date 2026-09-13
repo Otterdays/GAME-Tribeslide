@@ -17,6 +17,24 @@ In-game **PATCH NOTES** (Main Menu) parses this file via `scripts/game_version.g
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-09-12 — Floating Enemy Readability + Settings Polish
+
+### Added
+- `scenes/enemy_health_bar.tscn` + `scripts/enemy_health_bar.gd`: reusable billboard health-bar element with independent background, fill, highlight, and label layers. `set_health(current, maximum)` keeps rendering separate from enemy AI and shifts the fill green → amber → red.
+- `scripts/settings_panel.gd` — settings restyle: card sections (DISPLAY / QUALITY / ATMOSPHERE / QUALITY PRESETS), switch-style `CheckButton` toggles with description lines, styled `TabContainer`/buttons/sliders, header shows the live game version, active preset highlighted (`_refresh_preset_buttons`).
+- `Settings` `video.fog_density` (0.001–0.012, default 0.003) → `Environment.fog_density`; panel exposes `FogDensitySlider`/`FogDensityLab` under DISTANCE FOG, MAX EVERYTHING pushes 0.012.
+- `tests/test_settings_panel.gd` (registered in `SUITES`) — fog toggle/density wiring, node-name refresh contract, preset highlight, `Settings` auto-apply hook; runner gains 31 checks.
+
+### Changed
+- `scenes/enemy.tscn` + `scripts/enemy.gd`: enhanced floating drone silhouette with rotating flight hardware, outer ring, side stabilizers, and fins; every drone now displays a separate `DRONE %` health bar updated on spawn and damage.
+- `tests/test_visual_fx.gd`: added contracts for floating hardware, health-bar scene elements, and the enemy-to-bar update path. Runner now **416 / 416** (8 suites).
+- `README.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/WORLD.md`, `docs/API.md`, `docs/DEVELOPMENT.md`, `docs/TESTING.md`, and `tests/README.md` document the reusable enemy health-bar workflow and 0.6.2 behavior.
+- `settings_panel.gd` — ATMOSPHERE toggles relabeled with subtitles: DISTANCE FOG (depth haze + density slider), VOLUMETRIC FOG (light shafts), BLOOM / GLOW; AUDIO / CONTROLS tabs use the same card styling (`CheckButton` mute/invert, styled rebind buttons).
+
+### Fixed
+- Fog/glow/brightness/shadow toggles set in the Main Menu never reached `game.tscn` (no `WorldEnvironment` there — they only applied after an in-game nudge): `Settings` now re-applies video via a `node_added` hook whenever a `WorldEnvironment`/`DirectionalLight3D` enters the tree, and `_apply_video_deferred` applies to every `WorldEnvironment` instead of the first `find_child`.
+- `docs/SETTINGS.md` video table was missing the `fog_enabled` row (0.6.0 drift) — both fog keys documented; `docs/API.md` gains the `fog_density`/auto-apply signatures and the panel refresh contract.
+
 ## [0.6.1] - 2026-09-12 — Aether Repeater Rifle Viewmodel
 
 ### Changed

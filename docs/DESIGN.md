@@ -52,7 +52,7 @@ In `world.gd spawn_props()` add noise threshold to pick material color / height.
 
 Keep perk count ≤8 for 2-column UI; beyond that increase `grid.columns`.
 
-## Gun / Weapon — Aether Repeater (Infinite Laser Pistol)
-- `scenes/player.tscn`: Chunky geometric gun (GunBody + GunBarrel cylinder + GunGrip + GunAccent orange strips + GunRing). Neon cyan emission (`Color(0.1,0.85,0.95)`) with orange-hot accent strips for Borderlands-style look.
+## Gun / Weapon — Aether Repeater (Infinite Laser Rifle)
+- `scenes/player.tscn`: Thick layered rifle viewmodel with a widened receiver, stock/cheek rest, energy magazine, trigger guard, top rail and sights, handguard bands, cooling ribs, side armor plates, charging handle, ejection detail, and the original cyan/orange Aether accents. `Muzzle` and `EjectPort` marker paths stay stable for fire FX.
 - `scripts/player.gd`: `ammo_current` / `ammo_max` = 9999 (`is_laser`). No ammo drain; heat builds. Muzzle flash purple-cyan, laser trail bright cyan emission.
 - `scripts/ui.gd`: Bottom-right `AmmoPanel` — dark panel with cyan border, "AETHER REPEATER" orange title, diamond icon, count label, and "INFINITE LASER • NO RELOAD" sub-text.
