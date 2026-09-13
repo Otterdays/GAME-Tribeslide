@@ -1,0 +1,163 @@
+[gd_scene load_steps=14 format=3 uid="uid://c8k2tribeslide_enemy"]
+
+[ext_resource type="Script" path="res://scripts/enemy.gd" id="1_enemy"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_1"]
+radius = 0.52
+
+[sub_resource type="SphereMesh" id="SphereMesh_1"]
+radius = 0.52
+height = 1.04
+
+[sub_resource type="SphereMesh" id="SphereMesh_2"]
+radius = 0.14
+height = 0.28
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
+albedo_color = Color(0.12, 0.13, 0.16, 1)
+metallic = 0.8
+roughness = 0.3
+emission_enabled = true
+emission = Color(1, 0.15, 0.15, 1)
+emission_energy_multiplier = 1.6
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
+albedo_color = Color(1, 0.05, 0.05, 1)
+emission_enabled = true
+emission = Color(1, 0.1, 0.1, 1)
+emission_energy_multiplier = 4.0
+
+[sub_resource type="TorusMesh" id="TorusMesh_ring"]
+inner_radius = 0.61
+outer_radius = 0.7
+ring_segments = 20
+rings = 28
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_pod"]
+top_radius = 0.15
+bottom_radius = 0.09
+height = 0.44
+radial_segments = 10
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ant"]
+top_radius = 0.012
+bottom_radius = 0.02
+height = 0.42
+radial_segments = 6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_disc"]
+top_radius = 0.34
+bottom_radius = 0.34
+height = 0.02
+radial_segments = 20
+
+[sub_resource type="SphereMesh" id="SphereMesh_halo"]
+radius = 0.24
+height = 0.48
+radial_segments = 12
+rings = 6
+
+[sub_resource type="StandardMaterial3D" id="MatRing"]
+albedo_color = Color(0.07, 0.07, 0.09, 1)
+metallic = 0.9
+roughness = 0.25
+emission_enabled = true
+emission = Color(1, 0.25, 0.15, 1)
+emission_energy_multiplier = 1.1
+
+[sub_resource type="StandardMaterial3D" id="MatPod"]
+albedo_color = Color(0.1, 0.1, 0.13, 1)
+metallic = 0.85
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="MatGlow"]
+transparency = 1
+shading_mode = 0
+blend_mode = 1
+albedo_color = Color(1, 0.25, 0.12, 0.5)
+emission_enabled = true
+emission = Color(1, 0.3, 0.15, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="StandardMaterial3D" id="MatHalo"]
+transparency = 1
+shading_mode = 0
+blend_mode = 1
+albedo_color = Color(1, 0.2, 0.15, 0.16)
+emission_enabled = true
+emission = Color(1, 0.25, 0.15, 1)
+emission_energy_multiplier = 3.0
+
+[node name="Enemy" type="CharacterBody3D" groups=["enemy"]]
+script = ExtResource("1_enemy")
+collision_layer = 4
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape3D_1")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_1")
+material_override = SubResource("StandardMaterial3D_1")
+
+[node name="Eye" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.52)
+mesh = SubResource("SphereMesh_2")
+material_override = SubResource("StandardMaterial3D_2")
+
+[node name="Light" type="OmniLight3D" parent="Body"]
+light_color = Color(1, 0.2, 0.2, 1)
+light_energy = 1.8
+omni_range = 6.0
+
+[node name="Muzzle" type="Marker3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, -0.62)
+
+[node name="Gyro" type="Node3D" parent="Body"]
+
+[node name="RingH" type="MeshInstance3D" parent="Body/Gyro"]
+mesh = SubResource("TorusMesh_ring")
+material_override = SubResource("MatRing")
+cast_shadow = 0
+
+[node name="RingV" type="MeshInstance3D" parent="Body/Gyro"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, 0)
+mesh = SubResource("TorusMesh_ring")
+material_override = SubResource("MatRing")
+cast_shadow = 0
+
+[node name="PodL" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(0.966, -0.259, 0, 0.259, 0.966, 0, 0, 0, 1, -0.6, -0.14, 0.12)
+mesh = SubResource("CylinderMesh_pod")
+material_override = SubResource("MatPod")
+cast_shadow = 0
+
+[node name="PodR" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(0.966, 0.259, 0, -0.259, 0.966, 0, 0, 0, 1, 0.6, -0.14, 0.12)
+mesh = SubResource("CylinderMesh_pod")
+material_override = SubResource("MatPod")
+cast_shadow = 0
+
+[node name="Antenna" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0.18)
+mesh = SubResource("CylinderMesh_ant")
+material_override = SubResource("MatPod")
+cast_shadow = 0
+
+[node name="AntTip" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(0.22, 0, 0, 0, 0.22, 0, 0, 0, 0.22, 0, 0.84, 0.18)
+mesh = SubResource("SphereMesh_2")
+material_override = SubResource("MatGlow")
+cast_shadow = 0
+
+[node name="EyeHalo" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.5)
+mesh = SubResource("SphereMesh_halo")
+material_override = SubResource("MatHalo")
+cast_shadow = 0
+
+[node name="GlowDisc" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("CylinderMesh_disc")
+material_override = SubResource("MatGlow")
+cast_shadow = 0

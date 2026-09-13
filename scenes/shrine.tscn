@@ -1,0 +1,64 @@
+[gd_scene load_steps=2 format=3 uid="uid://c8k2tribeslide_shrine"]
+
+[ext_resource type="Script" path="res://scripts/shrine.gd" id="1_shrine"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_1"]
+height = 3.0
+radius = 2.2
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_1"]
+top_radius = 0.22
+bottom_radius = 0.52
+height = 2.2
+
+[sub_resource type="TorusMesh" id="TorusMesh_1"]
+inner_radius = 1.35
+outer_radius = 0.14
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
+albedo_color = Color(0.08, 0.22, 0.18, 1)
+metallic = 0.6
+roughness = 0.3
+emission_enabled = true
+emission = Color(0.15, 1, 0.6, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
+albedo_color = Color(0.12, 0.35, 0.28, 1)
+emission_enabled = true
+emission = Color(0.2, 1, 0.7, 1)
+emission_energy_multiplier = 3.5
+transparency = 1
+
+[node name="Shrine" type="Area3D" groups=["shrine"]]
+script = ExtResource("1_shrine")
+collision_layer = 8
+collision_mask = 2
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("CylinderShape3D_1")
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+mesh = SubResource("CylinderMesh_1")
+material_override = SubResource("StandardMaterial3D_1")
+
+[node name="Ring" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+mesh = SubResource("TorusMesh_1")
+material_override = SubResource("StandardMaterial3D_2")
+
+[node name="Beacon" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+light_color = Color(0.2, 1, 0.65, 1)
+light_energy = 1.6
+omni_range = 18.0
+shadow_enabled = false
+
+[node name="PointLight" type="OmniLight3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+light_color = Color(0.3, 1, 0.7, 1)
+light_energy = 0.9
+omni_range = 5.0

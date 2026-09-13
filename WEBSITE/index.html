@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRIBESLIDE — Aether Frontier</title>
+  <meta name="description" content="Open-world 3D shooter with Tribes-style skiing, jetpack momentum, and redeemable survival RPG." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@600;700&family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="compact-app">
+  <!-- Top HUD Bar -->
+  <header class="hud-topbar">
+    <div class="brand">
+      <span class="brand-title"><span class="cyan">TRIBE</span>SLIDE</span>
+      <span class="brand-sub">AETHER FRONTIER // V1.0</span>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="hud-tabs" role="tablist">
+      <button class="tab-btn" data-tab="overview">
+        <span class="tab-icon">◈</span> Overview
+      </button>
+      <button class="tab-btn active" data-tab="flightlab">
+        <span class="tab-icon">⚡</span> Momentum Lab
+      </button>
+      <button class="tab-btn" data-tab="perks">
+        <span class="tab-icon">⬡</span> Perk Matrix
+      </button>
+      <button class="tab-btn" data-tab="intel">
+        <span class="tab-icon">⌨</span> Controls & Intel
+      </button>
+    </nav>
+
+    <div class="hud-actions">
+      <button class="btn-sound-toggle" id="soundToggleBtn" title="Toggle Synthesized SFX">
+        <span id="soundIcon">🔊</span> SFX
+      </button>
+      <button class="btn-launch-pill" onclick="launchGameModal()">
+        <span class="pulse-dot"></span> LAUNCH GAME
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Viewport Deck -->
+  <main class="hud-viewport">
+    
+    <!-- TAB 1: OVERVIEW & KEY ART -->
+    <section id="tab-overview" class="hud-panel">
+      <div class="overview-grid">
+        <div class="banner-card">
+          <img src="banner.jpg" alt="Tribeslide Frontier" class="banner-preview" id="mainPromoImg" />
+          
+          <div class="banner-badge-row">
+            <span class="hud-pill">GODOT 4.8 FORWARD+</span>
+            <span class="hud-pill cyan">120Hz TICKRATE</span>
+            <span class="hud-pill">PROCEDURAL 1800²</span>
+          </div>
+
+          <!-- Promo Gallery Selector Strip -->
+          <div class="gallery-strip">
+            <button class="gallery-thumb active" data-img="banner.jpg" data-title="GO FAST. STAY LOW. NEVER STOP." data-desc="Tribes-style slope skiing meets jetpack momentum and survival RPG on a desolate alien frontier.">
+              <img src="banner.jpg" alt="Frontier Banner" />
+              <span>KEY ART</span>
+            </button>
+            <button class="gallery-thumb" data-img="promo_dogfight.jpg" data-title="PULSE RIFLE DOGFIGHTS" data-desc="Hitscan energy beams, heat recoil, and aerial dogfights against orbiting AI drones.">
+              <img src="promo_dogfight.jpg" alt="Dogfight" />
+              <span>DOGFIGHT</span>
+            </button>
+            <button class="gallery-thumb" data-img="promo_shrine.jpg" data-title="ANCIENT AETHER BEACONS" data-desc="Ancient monolithic beacons with rotating teal rings to heal and evolve suit perks.">
+              <img src="promo_shrine.jpg" alt="Shrine" />
+              <span>SHRINE</span>
+            </button>
+            <button class="gallery-thumb" data-img="promo_mach_ski.jpg" data-title="MACH 5 SLOPE DESCENT" data-desc="Zero-friction downhill skiing breaking sound barriers with sonic boom shockwaves.">
+              <img src="promo_mach_ski.jpg" alt="Mach Ski" />
+              <span>MACH SKI</span>
+            </button>
+          </div>
+
+          <div class="banner-text">
+            <h2 id="promoTitle">GO FAST. STAY LOW. NEVER STOP.</h2>
+            <p id="promoDesc">Tribes-style slope skiing meets jetpack momentum and survival RPG on a desolate alien frontier.</p>
+          </div>
+        </div>
+
+        <div class="brief-card">
+          <div class="panel-header">
+            <h3>// TACTICAL CORE MECHANICS</h3>
+            <span class="status-live">READY</span>
+          </div>
+
+          <div class="core-mechanics-compact">
+            <div class="mech-item">
+              <div class="mech-icon">🏔️</div>
+              <div class="mech-body">
+                <strong>Zero-Friction Skiing (<kbd>SHIFT</kbd>)</strong>
+                <p>Convert downhill slope gravity into pure velocity. Steering locks in at Mach speed.</p>
+              </div>
+            </div>
+
+            <div class="mech-item">
+              <div class="mech-icon">🚀</div>
+              <div class="mech-body">
+                <strong>Vector Jetpack (<kbd>SPACE</kbd>)</strong>
+                <p>Preserve airborne momentum, bunny-hop ridges, and control altitude with energy management.</p>
+              </div>
+            </div>
+
+            <div class="mech-item">
+              <div class="mech-icon">🎯</div>
+              <div class="mech-body">
+                <strong>Pulse Hitscan & Drone Dogfights</strong>
+                <p>Infinite ammo rifle with heat recoil against orbiting AI drones with tracer fire.</p>
+              </div>
+            </div>
+
+            <div class="mech-item">
+              <div class="mech-icon">⬡</div>
+              <div class="mech-body">
+                <strong>Aether Shrine Survival RPG</strong>
+                <p>Harvest cores from fallen drones and crystals. Evolve speed, health, and thrust at beacons.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="quick-launch-box">
+            <div class="ql-text">
+              <span class="ql-label">QUICK LAUNCH:</span>
+              <code>launch.bat</code>
+            </div>
+            <button class="btn-play-action" onclick="launchGameModal()">RUN GAME</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ADVANCED MOMENTUM & COMBAT LAB -->
+    <section id="tab-flightlab" class="hud-panel active">
+      <div class="lab-layout">
+        <div class="lab-canvas-area" id="canvasContainer">
+          <canvas id="physicsCanvas"></canvas>
+          
+          <!-- Live Combat HUD Overlay -->
+          <div class="lab-overlay-hud">
+            <div class="hud-metric">
+              <span class="lbl">VELOCITY</span>
+              <span class="val cyan" id="hudSpeed">0.0 KPH</span>
+            </div>
+            <div class="hud-metric">
+              <span class="lbl">MACH STATUS</span>
+              <span class="val hud-badge" id="hudState">CRUISING</span>
+            </div>
+            <div class="hud-metric energy">
+              <span class="lbl">JETPACK ENERGY</span>
+              <div class="gauge"><div id="hudEnergy" class="gauge-fill"></div></div>
+            </div>
+            <div class="hud-metric heat">
+              <span class="lbl">PULSE RIFLE HEAT</span>
+              <div class="gauge"><div id="hudHeat" class="gauge-fill heat-fill"></div></div>
+            </div>
+            <div class="hud-metric score">
+              <span class="lbl">AETHER CORES</span>
+              <span class="val yellow" id="hudScore">0 ⬡</span>
+            </div>
+          </div>
+
+          <!-- In-Canvas Quick Controls Banner -->
+          <div class="canvas-help-banner">
+            <span><kbd>SHIFT</kbd> Ski Slope</span>
+            <span><kbd>SPACE</kbd> Jetpack</span>
+            <span><kbd>CLICK</kbd> Fire Pulse Rifle</span>
+            <span><kbd>A</kbd>/<kbd>D</kbd> Air Lean</span>
+            <span><kbd>R</kbd> Respawn</span>
+          </div>
+        </div>
+
+        <!-- Sidebar Flight Tuner -->
+        <div class="lab-sidebar">
+          <div class="panel-header">
+            <h3>// FLIGHT RIG & ARENA TUNER</h3>
+            <span class="status-live" id="droneCountBadge">4 DRONES</span>
+          </div>
+
+          <!-- Presets -->
+          <div class="preset-selector">
+            <button class="preset-btn active" data-preset="valleys">🏔️ Valleys</button>
+            <button class="preset-btn" data-preset="mach">⚡ Mach 5</button>
+            <button class="preset-btn" data-preset="gauntlet">🛸 Swarm</button>
+            <button class="preset-btn" data-preset="moon">🌌 Moon</button>
+          </div>
+
+          <!-- Quick Action Buttons -->
+          <div class="lab-actions">
+            <div class="lab-btn-row">
+              <button class="sim-btn" id="btnSki"><kbd>SHIFT</kbd> SKI</button>
+              <button class="sim-btn" id="btnJet"><kbd>SPACE</kbd> JET</button>
+            </div>
+            <button class="sim-btn fire-btn" id="btnShoot">🎯 FIRE PULSE RIFLE (CLICK)</button>
+            <button class="sim-btn secondary" id="btnReset">🔄 RESET RUN</button>
+          </div>
+
+          <!-- Tuning Sliders -->
+          <div class="lab-sliders-scroll">
+            <div class="lab-slider">
+              <div class="slider-head">
+                <span>Slope Incline & Frequency</span>
+                <strong id="slopeVal" class="cyan">38°</strong>
+              </div>
+              <input type="range" id="slopeSlider" min="15" max="65" value="38" />
+            </div>
+
+            <div class="lab-slider">
+              <div class="slider-head">
+                <span>Jetpack Boost Output</span>
+                <strong id="jetPowerVal" class="cyan">100%</strong>
+              </div>
+              <input type="range" id="jetPowerSlider" min="50" max="250" value="100" />
+            </div>
+
+            <div class="lab-slider">
+              <div class="slider-head">
+                <span>Gravity Vector</span>
+                <strong id="gravVal" class="cyan">1.0x</strong>
+              </div>
+              <input type="range" id="gravSlider" min="20" max="200" value="100" />
+            </div>
+
+            <div class="lab-slider">
+              <div class="slider-head">
+                <span>Hostile Drone Density</span>
+                <strong id="droneDensityVal" class="cyan">Medium</strong>
+              </div>
+              <input type="range" id="droneDensitySlider" min="1" max="10" value="4" />
+            </div>
+          </div>
+
+          <div class="lab-note">
+            🚀 <strong>Mach Mechanics:</strong> Ski down the fall lines to breach 75+ KPH and trigger Mach shockwaves! Destroy drones & fly through blue Shrine Beacons for Aether boosts.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PERK MATRIX -->
+    <section id="tab-perks" class="hud-panel">
+      <div class="perks-layout">
+        <div class="perks-toolbar">
+          <div class="wallet-badge">
+            AETHER CORES: <strong id="coreBalance" class="cyan">100</strong> ⬡
+          </div>
+          <div class="toolbar-btns">
+            <button id="addCoresBtn" class="hud-btn-sm">+50 Cores</button>
+            <button id="resetPerksBtn" class="hud-btn-sm danger">Reset Matrix</button>
+          </div>
+        </div>
+
+        <div class="compact-perks-grid" id="perksGrid">
+          <!-- Populated by JS -->
+        </div>
+
+        <div class="compact-specs-bar" id="specsOutput">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: CONTROLS & INTEL -->
+    <section id="tab-intel" class="hud-panel">
+      <div class="intel-grid">
+        <div class="intel-card">
+          <div class="panel-header">
+            <h3>// FLIGHT & WEAPON CONTROLS</h3>
+          </div>
+          <table class="compact-table">
+            <tbody>
+              <tr><td><kbd>SHIFT</kbd></td><td><strong>SKI (Core)</strong> — 0 friction, boosts downhill slope momentum</td></tr>
+              <tr><td><kbd>SPACE</kbd></td><td><strong>JETPACK</strong> — Vertical & forward thrust. Tap for bunny-hop</td></tr>
+              <tr><td><kbd>WASD</kbd></td><td><strong>Move / Steer</strong> — Tight at low speed, high inertia at Mach</td></tr>
+              <tr><td><kbd>CTRL</kbd></td><td><strong>Crouch Slide</strong> — Slight boost when exceeding 8 KPH</td></tr>
+              <tr><td><kbd>LMB</kbd></td><td><strong>Pulse Rifle</strong> — Hitscan energy beam with heat management</td></tr>
+              <tr><td><kbd>RMB</kbd></td><td><strong>Optic Zoom</strong> — Long-range drone & beacon tracking</td></tr>
+              <tr><td><kbd>E / TAB</kbd></td><td><strong>Shrine</strong> — <kbd>E</kbd> heal (+35 HP), <kbd>TAB</kbd> redeem tree</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="intel-card">
+          <div class="panel-header">
+            <h3>// DEPLOYMENT & ARCHITECTURE</h3>
+          </div>
+          <div class="deploy-steps">
+            <div class="dep-step">
+              <span class="num">1</span>
+              <div>
+                <strong>Execute Launcher</strong>
+                <code>launch.bat</code> or <code>launch.bat play</code>
+              </div>
+            </div>
+            <div class="dep-step">
+              <span class="num">2</span>
+              <div>
+                <strong>Direct Executable</strong>
+                <code>Godot_v4.8-dev4_win64.exe --path .</code>
+              </div>
+            </div>
+            <div class="dep-step">
+              <span class="num">3</span>
+              <div>
+                <strong>Save Location</strong>
+                <code>user://tribeslide_save.json</code> (auto-saves perks)
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Launch Modal -->
+  <div class="modal-backdrop" id="launchModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>⚡ LAUNCH TRIBESLIDE</h3>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <p>Tribeslide is ready to run in the local workspace directory.</p>
+        <div class="modal-cmd">
+          <span>Run launcher:</span>
+          <code>launch.bat</code>
+        </div>
+        <p class="modal-sub">Options: <code>launch.bat [editor | play | test | check | clean]</code></p>
+      </div>
+      <div class="modal-foot">
+        <button class="hud-btn-sm" onclick="closeModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>

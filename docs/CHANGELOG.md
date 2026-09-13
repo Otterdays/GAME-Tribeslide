@@ -1,0 +1,141 @@
+## Unreleased — 2026-09-02 Alien Mini-Drone Assets (Option B)
+
+### Added
+- `enemy.gd`: 50% spawn weight (`randf() < 0.5`) for `DroneAsset` (mini alien drone companion). Orbit: rotation every 3s (`TAU/3`), radius 1.6, height offset 1.2, emission cyan glow. Class-level `drone_node` + `drone_timer`. Guarded `look_at` with `is_inside_tree()`.
+- Alien aesthetic: enemies = alien beings; flying drone = their asset
+
+### Changed
+- `enemy.gd`: added `is_inside_tree()` guard before `shoot_at_player()` (fixes prior error trace).
+
+# Changelog — Tribeslide
+
+All notable changes to this project are documented in this file.
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versioning: `MAJOR.MINOR.PATCH` stored in **one place** — `project.godot` `[application] config/version`.
+In-game **PATCH NOTES** (Main Menu) parses this file via `scripts/game_version.gd`.
+
+## [Unreleased]
+
+## [0.5.5] - 2026-09-02 — Patch Notes Modal
+
+### Added
+- Main Menu `PATCH NOTES` button (`BtnChangelog`) opens a 780×560 overlay (`scripts/changelog_panel.gd`) that renders `docs/CHANGELOG.md` as BBCode. `ESC` closes notes before Settings. Named buttons: `BtnSingle` / `BtnMulti` / `BtnSettings` / `BtnChangelog` / `BtnQuit`.
+- `scripts/game_version.gd` — `current()` reads `application/config/version`; parser accepts Keep a Changelog `## [X.Y.Z] - YYYY-MM-DD` plus legacy `## Unreleased — date Title (X.Y.Z)` headings.
+- `tests/test_game_version.gd` (registered in `SUITES`) — fails if ProjectSettings version ≠ latest changelog semver, if README/AGENTS omit the version, or if `main_menu.gd` hardcodes `v0.4`. Suite brings runner to **270 / 270**.
+
+### Changed
+- `project.godot` now has `config/version="0.5.5"` (canonical). Menu subtitle `VersionLabel` reads it — no more stale `v0.4`.
+- `docs/CHANGELOG.md` switched to Keep a Changelog headings going forward (`## [Unreleased]` then `## [X.Y.Z] - date — title`). Older 0.5.3-and-below headings kept as-is (parser still reads them).
+- `AGENTS.md` §7.5 Version protocol: bump `config/version`, promote Unreleased → `[X.Y.Z]`, never hardcode the menu version.
+
+## [0.5.4] - 2026-09-02 — Agent Playbook + Docs Accuracy
+
+### Changed
+- `AGENTS.md` rewritten as a Windows-first agent playbook (0.5.4): start-here order, hard never-rules, pitfalls table, `docs/` vs generic `DOCS/` override, full `launch.bat` command list (`docs`/`export`/`help`), PowerShell mtime instead of `ls -lt`, `SUITES` registration, no-git note.
+- `docs/DEVELOPMENT.md` Multi-AI mtime + save-file peek are PowerShell (no `ls`/`cat`); points agents at `AGENTS.md` first; `launch.bat check` documented as `--quit` only.
+- `docs/TESTING.md` + `AGENTS.md` §9: `launch.bat test` stderr `Identifier not found: GameState`/`Settings` during PackedScene loads is expected under `-s` (autoloads unbound); 236/236 still PASS.
+- `tests/README.md` expected count 142 → 236; notes `check_main_menu.gd` is standalone / not in `SUITES`.
+- `README.md` + `docs/README.md` index `AGENTS.md` + `SETTINGS.md`; version 0.5.4.
+- `docs/ARCHITECTURE.md` Directory Map includes root `AGENTS.md`.
+- `docs/WORLD.md` world tone: "Frontier frozen — alien earth hybrid" (earth terrain + alien atmosphere: teal-blue volumetric fog, cyan glow, dark space bg, sun directional light). `ARCHITECTURE.md` references.
+
+## Unreleased — 2026-09-02 Single-Player Fixes (0.5.3)
+
+### Fixed
+- `player.gd:166` `inp.y = move_back - move_forward` → `move_forward - move_back` (W/S were reversed; `wish_dir = fwd*inp.y + right*inp.x` now correct; W=+f, S=-f).
+- `pause_menu.gd` single-player ESC now reliable: split `_input` (Settings overlay only) + `_unhandled_input` (pause toggle via `_handle_pause`) with `PROCESS_MODE_ALWAYS` + `set_process_unhandled_input(true)` + `is_input_handled()` guard, so `player._input` redeem-close (handled) wins and Pause only toggles when not handled/not redeem/not dead.
+- `scenes/main.tscn` now also has `Pause` CanvasLayer 20 (was only in `game.tscn` fallback gap; both scenes now pause).
+
+### Updated
+- `docs/CONTROLS.md` ESC hierarchy to `Settings(_input) → Redeem(Player._input handled) → Pause(_unhandled_input)` + W/S fix note.
+- `docs/ARCHITECTURE.md` Script Flow / Input Map / Known Gaps + `main.tscn` now has Pause + Player wish_dir note.
+- `docs/API.md` PauseMenu split-input + Player W/S fix.
+
+## Unreleased — 2026-09-02 Ultra Docs Audit (0.5.2)
+
+### Updated
+- Docs: `TESTING.md` corrected 87→236, documented 5 `run_tests.gd` suites + orphan `check_main_menu.gd` standalone smoke; clarified `SUITES` manual list and Settings/Pause/Menu blind spot TODO.
+- Docs: `README.md`+`docs/README.md` added `launch.bat docs/headless` commands and SETTINGS/WEBSITE rows.
+- Docs: `DEVELOPMENT.md` added `.gitignore` template, `check_main_menu` smoke, and multi-AI lock note for `main_menu.tscn`/`game.tscn`.
+- Docs: `ARCHITECTURE.md` Coverage TODO (Settings/Pause/Menu, ui.gd hardcode list, terrain stub).
+- Docs: `API.md` added `WEBSITE` section + headless guard note.
+- Docs: `CONTROLS.md` added ESC hierarchy diagram.
+- Docs: new `SETTINGS.md` focused Video/Audio/Controls table + lifecycle (user:// path, deferred video, rebind flow).
+- Docs: `WORLD.md` clarified "flat + hill colliders only".
+
+## Unreleased — 2026-09-02 Banner Menu Background (0.5.1)
+
+### Added
+- `WEBSITE/` promo art suite: `promo_dogfight.jpg` (aerial combat dogfight), `promo_shrine.jpg` (ancient Aether beacon), and `promo_mach_ski.jpg` (Mach 5 slope skiing) with interactive gallery thumbnail selector.
+- `assets/banner.jpg` (1376×768 JPEG, 795KB, `uid://v8p3mx3x2ica`) — main-menu background **copied from** `WEBSITE/banner.jpg` (`uid://dpw32a2e4c7we`) for use as `TextureRect` in `main_menu.gd`. Duplicate keeps web source intact. Import via `Godot --import` creates separate `.godot/imported/banner.jpg-f411...` (assets) vs `fada...` (WEBSITE).
+
+### Changed
+- `scripts/main_menu.gd`: `BG` `ColorRect` → `TextureRect` `res://assets/banner.jpg` (`EXPAND_IGNORE_SIZE` + `STRETCH_KEEP_ASPECT_COVERED`, `modulate` pulse 1.0↔0.88), added `BGDim` (alpha 0.58→0.75 on Settings) + `BGGradient` (0.32) for readability; `_start_bg_anim()` / `_open_settings()` / `_close_settings()` now handle `TextureRect` vs fallback `ColorRect`.
+- Docs: `ARCHITECTURE.md` (directory map + scene graph + Assets section), `docs/README.md` (layout + art line), `README.md` (menu bullet), `docs/API.md` (MainMenu background), `docs/DEVELOPMENT.md` (asset duplicaton + re-import).
+
+## Unreleased — 2026-09-02 Menu + Settings + Pause (0.5)
+
+### Added
+- `scenes/main_menu.tscn` + `scripts/main_menu.gd` — entry now `main_menu.tscn`: Single Player → `game.tscn` (built Tribeslide), Multiplayer toast placeholder (`MULTIPLAYER — Frontier sync not yet linked`), Settings overlay, Quit, pulse bg, toast.
+- `scenes/game.tscn` — new single-player session (Game: WorldEnvironment+Light+World+Player+UI+Pause, layers 10/20) — Single Player target, `main.tscn` kept as fallback.
+- `scripts/settings_manager.gd` (autoload `Settings` first) + `default_bus_layout.tres` (Master/Music/SFX) + `user://settings.cfg` — functional Video/Audio/Controls: Resolution/WindowMode/VSync/MSAA/MaxFPS/FOV/Shadows/Fog/Glow/Brightness (DisplayServer/Viewport/Environment/Light/Engine/Camera), Master/Music/SFX volumes (`AudioServer`), sens/invert/bindings (`InputMap` + `bindings` dict). Deferred fog/glow/brightness/shadows/fov, headless guard, `reset_section`.
+- `scripts/settings_panel.gd` — reusable Panel 780×560 TabContainer Video/Audio/Controls: OptionButton/CheckBox/HSlider with `set_block_signals` (no spam), live `Settings.set_s`, rebind flow (REBIND→PRESS KEY, 5s timeout, ESC cancel, mouse for shoot/aim, save to `bindings`), reset, WAV test tones.
+- `scripts/pause_menu.gd` — CanvasLayer `PROCESS_MODE_ALWAYS` layer 20: `ESC` pause (`get_tree().paused`+Dim+PausePanel), guards redeem open/dead/rebinding, Resume/Settings/Quit to Menu (→ `main_menu.tscn`), reuses SettingsPanel.
+- Patches: `player.gd` Settings sens/invert/fov + `setting_changed` signal + `ui_cancel` → Pause ownership + click recapture guard; `ui.gd` `toggle_redeem` guards `get_tree().paused`; `settings_manager` shadow fix (no `directional_shadow_size`), viewport centering.
+- Docs: `ARCHITECTURE.md` (Settings/Pause/Menu, bus, flow, video table), `API.md` (Settings/Panel/Pause/MainMenu), `CONTROLS.md` (Menu/Pause/rebind/sens), `README.md`+`docs/README.md` (0.5 menu entry).
+- Tests: `tests/check_main_menu.gd` (menu bindings + scene load, headless).
+
+### Changed
+- `project.godot` `main_scene` `main.tscn`→`main_menu.tscn`, added `Settings` before `GameState`, `buses/default_bus_layout`.
+- `README.md` (root 45→~50 lines) now mentions Main Menu / Settings functional / Pause.
+
+### Fixed
+- Import spam: `settings_panel._refresh_from_settings` now blocks signals (was 6 extra `Settings saved` on menu boot).
+- `pause_menu.gd` `get_viewport_rect()` not on CanvasLayer → `get_viewport().get_visible_rect()`.
+- `settings_manager` `directional_shadow_size` invalid on 4.8 → `blend_splits`.
+- Headless `Settings._apply_video_deferred` guards `get_tree().current_scene` null.
+
+## 2026-09-02 — Docs + WEBSITE batch (other AI)
+
+- `WEBSITE/` landing + physicsCanvas + perk matrix.
+- `launch.bat` unified launcher (+`.launch.lock` co-op).
+- `docs/` suite + `tests/` 5 suites.
+
+## 2026-09-02 — Initial prototype
+
+- Scenes: `main`, `player`, `enemy`, `shrine`, `world` (1800 terrain, 55 hills, 5 shrines, 14 drones, 35 pillars, 50 crystals).
+- Scripts: `game_state` (6 perks), `player` (ski/jet/shoot), `enemy`, `world`, `shrine`, `ui`, `crosshair_draw`.
+- Config: 4.8 Forward+, 120Hz, `default_env.tres`.
+
+---
+
+## How to log
+
+Keep a Changelog. **Do not rewrite older entries.**
+
+While working, prepend bullets under `## [Unreleased]`:
+
+```md
+## [Unreleased]
+### Added
+- `file.gd:line` what and why
+### Changed
+- …
+### Fixed
+- …
+### Removed
+- …
+```
+
+When you **bump the version** (required for anything the menu Patch Notes or a player could notice, plus agent-workflow changes):
+
+1. Set `project.godot` `[application] config/version="X.Y.Z"` — this is the only canonical number.
+2. Rename the Unreleased block to `## [X.Y.Z] - YYYY-MM-DD — Short title` (ISO date, em dash before title).
+3. Leave a fresh empty `## [Unreleased]` on top.
+4. Mention `X.Y.Z` in `README.md` and `AGENTS.md` (the version test greps both).
+5. Do **not** hardcode `vX.Y.Z` in `main_menu.gd` — use `GameVersion.current()`.
+
+`tests/test_game_version.gd` is the gate. See `AGENTS.md` §7.5.
+
+Older headings like `## Unreleased — YYYY-MM-DD Title (0.5.3)` are still parsed; do not use that form for new entries.

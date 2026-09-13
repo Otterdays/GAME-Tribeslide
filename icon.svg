@@ -1,0 +1,10 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+<rect width="128" height="128" rx="22" fill="#0a0a14"/>
+<g transform="translate(64 58)">
+  <polygon points="0,-36 32,18 -32,18" fill="none" stroke="#00ffd5" stroke-width="3.5" opacity="0.9"/>
+  <polygon points="0,-22 18,10 -18,10" fill="#00ffd5" opacity="0.95"/>
+  <rect x="-28" y="22" width="56" height="4" rx="2" fill="#ff3b6b"/>
+  <rect x="-22" y="28" width="44" height="2" rx="1" fill="#ff3b6b" opacity="0.6"/>
+</g>
+<text x="64" y="102" text-anchor="middle" font-family="monospace" font-weight="900" font-size="13" fill="#fff" letter-spacing="3">TRIBESLIDE</text>
+</svg>

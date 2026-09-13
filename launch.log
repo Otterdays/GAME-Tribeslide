@@ -1,0 +1,37 @@
+[INFO] Wed 09/02/2026  8:44:11.37 check 
+Godot Engine v4.8.dev4.official.b56a91878 - https://godotengine.org
+
+ERROR: Cannot open file 'res://scenes/main_menu.tscn'.
+   at: load (scene/resources/resource_format_text.cpp:1452)
+ERROR: Failed loading resource: res://scenes/main_menu.tscn.
+   at: _load (core/io/resource_loader.cpp:317)
+ERROR: Failed loading scene: res://scenes/main_menu.tscn.
+   at: start (main/main.cpp:4726)
+[INFO] Wed 09/02/2026  8:46:32.74 play 
+[INFO] Wed 09/02/2026  9:07:09.58 play 
+[INFO] Wed 09/02/2026  9:15:27.25 play 
+[INFO] Wed 09/02/2026  9:22:42.18 test 
+[INFO] Wed 09/02/2026  9:22:42.65 test EC=0 
+[INFO] Wed 09/02/2026  9:23:21.51 play 
+[INFO] Wed 09/02/2026  9:27:20.41 play 
+[INFO] Wed 09/02/2026  9:32:39.98 test 
+[INFO] Wed 09/02/2026  9:32:40.27 test EC=1 
+[INFO] Wed 09/02/2026  9:33:17.61 play 
+[INFO] Wed 09/02/2026  9:33:27.71 test 
+[INFO] Wed 09/02/2026  9:33:28.00 test EC=0 
+[INFO] Wed 09/02/2026  9:34:15.64 test 
+[INFO] Wed 09/02/2026  9:34:16.03 test EC=0 
+[INFO] Wed 09/02/2026  9:35:52.48 play 
+[INFO] Wed 09/02/2026  9:38:18.50 play 
+[INFO] Wed 09/02/2026  9:39:09.82 play 
+[INFO] Wed 09/02/2026  9:55:26.96 play 
+[INFO] Wed 09/02/2026  9:55:44.58 play 
+[INFO] Wed 09/02/2026  9:56:09.49 play 
+[INFO] Wed 09/02/2026  9:58:45.46 play 
+[INFO] Wed 09/02/2026 10:00:50.96 play 
+[INFO] Wed 09/02/2026 10:07:32.20 play 
+[INFO] Wed 09/02/2026 10:11:34.10 play 
+[INFO] Wed 09/02/2026 10:15:25.61 play 
+[INFO] Wed 09/02/2026 22:07:39.30 test 
+[INFO] Wed 09/02/2026 22:07:40.31 test EC=0 
+[INFO] Sat 09/12/2026 21:31:35.23 play 
