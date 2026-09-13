@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 dev4 / Forward+ v0.5.6**, GDScript, no plugins. **Main Menu → Single Player, Settings, PATCH NOTES, Pause (ESC)**.
+> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 dev4 / Forward+ v0.6.1**, GDScript, no plugins. **Main Menu → Single Player, Settings, PATCH NOTES, Pause (ESC)**. 0.6.1 = thicker Aether Repeater rifle viewmodel; 0.6.0 = visual overhaul (displaced terrain, procedural sky + post-processing, combat juice, reactive HUD).
 
 ## Quick Start
 
@@ -22,7 +22,7 @@ Godot at `E:\GODOT\Godot_v4.8-dev4_win64*.exe` or `GODOT` env. See `docs/DEVELOP
 
 In-game `ESC` = **Pause** (Resume/Settings/Quit to Menu). `Tab` = Redeem. Pause guards Redeem open and dead.
 
-## Project Layout (0.5.6)
+## Project Layout (0.6.1)
 
 ```
 AGENTS.md           agent playbook (commands, never-rules, version protocol §7.5) — AI read this first
@@ -40,6 +40,7 @@ scripts/settings_manager.gd  Settings autoload (video/audio/controls, ConfigFile
 scripts/settings_panel.gd    reusable Panel Tab Video/Audio/Controls
 scripts/main_menu.gd         menu logic (banner + dim, Settings + Patch Notes overlays)
 scripts/pause_menu.gd        pause (ALWAYS, ESC, Dim, Settings overlay)
+scripts/fx.gd                shared FX/juice library (muzzle/tracer/impact/explosion/debris/damage numbers, static, headless-safe)
 scripts/game_state/player/enemy/world/shrine/ui/crosshair_draw
 docs/ (full suite, CHANGELOG.md is in-game notes source) tests/ (headless)
 ```
@@ -63,7 +64,7 @@ All `user://settings.cfg` ConfigFile, instant apply. See `docs/CONTROLS.md`.
 ## Tests
 
 ```bat
-launch.bat test   # headless, 270 tests (run_tests.gd)
+launch.bat test   # headless, 355 tests (run_tests.gd)
 ```
 
 Runner `tests/run_tests.gd` (no plugins). Add `test_*.gd` with `run(ctx)`. Docs `docs/TESTING.md`.

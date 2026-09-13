@@ -28,7 +28,7 @@ func run(ctx):
 	FX.debris(null, Vector3.ZERO)
 	FX.vent_shard(null, Transform3D(), Vector3.UP)
 	FX.damage_number(null, Vector3.ZERO, 12)
-	ctx.assert_true(true, "all spawners nuвЂ“host safe (no crash)")
+	ctx.assert_true(true, "all spawners null-host safe (no crash)")
 
 	ctx.suite("VisualFX: heat_color ramp")
 	var c0: Color = FX.heat_color(0.0, 6.0)
@@ -127,6 +127,24 @@ func run(ctx):
 	ctx.assert_true(enemy_src.contains("CHARGE_TIME"), "enemy charge telegraph const")
 	ctx.assert_true(enemy_src.contains("_update_telegraph"), "enemy telegraph tick")
 	ctx.assert_true(ch_src.contains("crosshair_gap"), "crosshair uses shared gap fn")
+
+	ctx.suite("VisualFX: rifle viewmodel contract")
+	var weapon_src := _read("res://scenes/player.tscn")
+	ctx.assert_true(weapon_src.contains("size = Vector3(0.20, 0.15, 0.30)"),
+		"rifle receiver is substantially thick")
+	for node_name in ["StockButt", "StockCheekRest", "EnergyMagazine", "TriggerGuardBottom",
+			"TopRail", "HandguardFrontBand", "CoolingRib4"]:
+		var node_contract := "[node name=\"%s\" type=\"MeshInstance3D\" parent=\"Head/Camera3D/Gun\"]" % node_name
+		ctx.assert_true(weapon_src.contains(node_contract), "%s detail present" % node_name)
+	ctx.assert_true(weapon_src.contains("[node name=\"Muzzle\" type=\"Marker3D\" parent=\"Head/Camera3D/Gun\"]"),
+		"rifle muzzle marker path preserved")
+	ctx.assert_true(weapon_src.contains("[node name=\"EjectPort\" type=\"Marker3D\" parent=\"Head/Camera3D/Gun\"]"),
+		"rifle eject marker path preserved")
+	var gun_mesh_count := 0
+	for line in weapon_src.split("\n"):
+		if line.contains("type=\"MeshInstance3D\" parent=\"Head/Camera3D/Gun\""):
+			gun_mesh_count += 1
+	ctx.assert_gte(gun_mesh_count, 20, "rifle viewmodel has layered geometry")
 
 	ctx.suite("VisualFX: world detail wiring")
 	var world_src := _read("res://scripts/world.gd")

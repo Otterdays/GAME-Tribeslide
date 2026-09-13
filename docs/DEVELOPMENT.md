@@ -85,8 +85,8 @@ Get-ChildItem scenes, scripts, project.godot -Recurse -File |
 3. In `world.gd` `spawn_enemies`, weight random type.
 
 ### Terrain
-- See `docs/WORLD.md`. Replace hill spheres with heightmap plane + `HeightMapShape3D` when ready.
-- Don't enable Gi yet (`gi_mode disabled`) — performance budget is for hills+volumetric.
+- 0.6.0: `world.gd` builds a 96×96 displaced mesh + matching `ConcavePolygonShape3D` trimesh collider (see `docs/WORLD.md`); hills remain sphere mounds on top. Swap to `HeightMapShape3D` only if you outgrow the trimesh.
+- Don't enable Gi yet (`gi_mode disabled`) — performance budget covers terrain + detail MultiMeshes + volumetric fog.
 
 ## Export
 

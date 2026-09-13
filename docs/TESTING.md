@@ -21,7 +21,7 @@ Expected:
 [Suite Enemy] ...
 [Suite World] ...
 [Suite Shrine] ...
-=== SUMMARY === Passed: 270 / 270
+=== SUMMARY === Passed: 355 / 355
 Exit code 0 on pass, 1 on fail.
 ```
 
@@ -38,6 +38,7 @@ tests/
   test_world.gd       # get_height, spawn ranges (33)
   test_shrine.gd      # heal, afford, near check (22)
   test_game_version.gd # config/version ↔ CHANGELOG ↔ README/AGENTS, parser fixture, no stale v0.4
+  test_visual_fx.gd   # 0.6.0: fx.gd pure helpers + null-host safety, crosshair_draw contract, HUD/player/enemy/world/env wiring greps, .tscn comment-poison invariant
   check_main_menu.gd  # standalone smoke: InputMap + scene loads (NOT in runner — run separately, see below)
   mock_player_for_shrine.gd # helper mock for shrine tests
   README.md           # how to add tests
@@ -75,7 +76,7 @@ func run(ctx):
 3. Note: `check_main_menu.gd` is a **standalone smoke** (`-s res://tests/check_main_menu.gd`) not in `SUITES` — it checks project.godot bindings + scene loads headlessly. Run it separately if you touch InputMap/scenes.
 4. Run `launch.bat test` — new suite appears in output. Keep `run()` synchronous (no `await` unless runner is patched).
 
-### Coverage Goals (current 270 — 6 suites, next: Settings/Pause/Menu)
+### Coverage Goals (current 355 — 7 suites, next: Settings/Pause/Menu)
 
 - GameState cost formula, max checks, scavenge rounding, level intervals, save JSON keys, signals emission.
 - Player math: caps, jet thrust mult, slope_amount -> downhill, FOV at speed thresholds.
@@ -83,12 +84,7 @@ func run(ctx):
 - World: get_height deterministic, hill count 55, shrine dist ring, crystal count, pillar bounds.
 - Shrine: try_heal costs, max health guard, cores guard.
 - GameVersion: `config/version` == latest `## [X.Y.Z]` heading, README/AGENTS mention it, parser fixture, menu not hardcoded `v0.4`.
-
-- GameState cost formula, max checks, scavenge rounding, level intervals, save JSON keys, signals emission.
-- Player math: caps, jet thrust mult, slope_amount -> downhill, FOV at speed thresholds.
-- Enemy: health clamp, take_damage knockback, die core_value range, hover bob still deterministic.
-- World: get_height deterministic, hill count 55, shrine dist ring, crystal count, pillar bounds.
-- Shrine: try_heal costs, max health guard, cores guard.
+- VisualFX (0.6.0): `fx.gd` loads + every spawner null-host safe, heat_color ramp values, trauma_offset bounds/determinism (60-phase sweep), crosshair_gap range, crosshair_draw defaults + property writes + timer decay, source contracts (ui `hitmarker`/`hit_flash`/`_feed_crosshair`/`_update_heat`, player `hud.hitmarker`/`trauma_offset`/`_update_landing`, enemy `CHARGE_TIME`/`_update_telegraph`/kill marker, world detail wiring, env/scene markers), `.tscn` comment-poison invariant.
 
 Manual QA is not replaced — see below.
 
@@ -98,7 +94,7 @@ Manual QA is not replaced — see below.
 
 Load **Main Menu** (`launch.bat play` lands on menu) then:
 
-- [ ] **Menu:** `Single Player` → loads `game.tscn` (Game) with Tribeslide intact (ski/jet/drones), `Multiplayer` shows toast and stays, `Settings` opens 3-tab panel, **`PATCH NOTES`** opens scrollable changelog (`v0.5.6` in title, current release visible), `ESC` closes notes then Settings, `Quit` exits. Banner `assets/banner.jpg` (1376×768) covers bg (`KEEP_ASPECT_COVERED` + `BGDim` 0.58, pulse), Settings/Notes dim to 0.75, `res://assets/banner.jpg` `ResourceLoader.exists` true, `.godot/imported/banner.jpg-f411...ctex` present. Subtitle shows `v0.5.6` (not `v0.4`).
+- [ ] **Menu:** `Single Player` → loads `game.tscn` (Game) with Tribeslide intact (ski/jet/drones), `Multiplayer` shows toast and stays, `Settings` opens 3-tab panel, **`PATCH NOTES`** opens scrollable changelog (`v0.6.0` in title, current release visible), `ESC` closes notes then Settings, `Quit` exits. Banner `assets/banner.jpg` (1376×768) covers bg (`KEEP_ASPECT_COVERED` + `BGDim` 0.58, pulse), Settings/Notes dim to 0.75, `res://assets/banner.jpg` `ResourceLoader.exists` true, `.godot/imported/banner.jpg-f411...ctex` present. Subtitle shows `v0.6.0` (not `v0.4`).
 - [ ] **Settings — Video:** Change Res (Windowed) → window resizes and centers; Fullscreen/Borderless toggles borderless; VSync toggles vsync mode; MSAA Off→8× changes `Viewport.msaa_3d`; Max FPS Unlimited→30 caps; FOV 70→100 moves `Camera3D.fov`; Shadows Off→High toggles `shadow_enabled`; Fog/Glow toggle visibly changes fog glow; Brightness 0.7→1.3 changes `tonemap_exposure`. All survive restart (`user://settings.cfg`).
 - [ ] **Settings — Audio:** Master/Music/SFX sliders 0→100 changes `AudioServer` bus volumes (test PEW/TEST plays tone on correct bus), Mute silences all.
 - [ ] **Settings — Controls:** Sens slider 0.2→3× changes `player.mouse_sens` live; Invert Y flips pitch; Rebind `W`→`B` then `W` no longer moves, `B` does; Reset restores `WASD`, `InputMap`.
@@ -112,6 +108,7 @@ Load **Main Menu** (`launch.bat play` lands on menu) then:
 - [ ] **Save**: earn cores, restart game — cores/level/perks persist (check `%APPDATA%\Godot\app_userdata\TRIBESLIDE\`).
 - [ ] **UI**: health lerp, energy bar, KPH color, crosshair centered, message fades, death panel slowmo 0.25 then respawn at 0/12/0.
 - [ ] **Perf**: 55 hills + 35 pillars + 50 crystals + 14 drones holds 120Hz physics; volumetric fog visible not banding.
+- [ ] **Visuals (0.6.0):** sky shows gradient + stars + aurora + sun disk; bloom on crystals/shrines; terrain visibly rolls and mesh matches the trimesh collider (ski a slope); boulders/hull are solid; muzzle flash + tracer + floating damage numbers on hit; recoil shake + landing poof; drone charge telegraph (eye flare → shot, smoke trail when damaged); HUD heat gauge rises + reddens, vignette pulses at low HP; crosshair opens with speed/heat and tightens on RMB ADS; hit marker on hits, red kill marker on kill.
 
 ### Smoke Check (Headless Load)
 
@@ -123,13 +120,14 @@ Menu/scene smoke that does exist:
 "E:\GODOT\Godot_v4.8-dev4_win64_console.exe" --headless --path "E:\GODOT\Tribeslide" -s res://tests/check_main_menu.gd
 ```
 
-Checks InputMap bindings + `main_menu.tscn` / `game.tscn` instantiate. Not part of the 270-count runner (`SUITES`). See `AGENTS.md` §2.
+Checks InputMap bindings + `main_menu.tscn` / `game.tscn` instantiate. Not part of the 355-count runner (`SUITES`). See `AGENTS.md` §2.
 
 ---
 
 ## Known Blind Spots
 
 - Settings/Pause/Menu not yet in runner (check_main_menu covers bindings only; add test_settings_manager.gd + test_pause_flow.gd — see TODO in ARCHITECTURE)
+- VisualFX uses source-level greps for HUD/player/enemy/world wiring (needs autoloads to run for real) — runtime visuals are manual QA only.
 - `-s res://tests/run_tests.gd` prints `Identifier not found: GameState` / `Settings` when PackedScenes load scripts that reference autoloads (`player.gd`, `ui.gd`, `shrine.gd`, `world.gd`, `pause_menu.gd`). Suites still report PASS (skip or node-only checks). Expected; do not treat as a fail. See `AGENTS.md` §9.
 - Terrain generation not headless-tested (needs physics space for raycasts) — manual QA only.
 - `ui.gd` `_refresh_redeem` hardcoded perk name list — tests should catch when adding new perk (button disabled logic stale).

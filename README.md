@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.5.6** now with **Main Menu (Single Player → game), Settings, PATCH NOTES (changelog modal), ESC Pause**.
+Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.6.1** — visual overhaul (real displaced terrain, procedural sky + post-processing, combat juice, reactive HUD) with a rebuilt thick Aether Repeater rifle viewmodel (0.6.1), on top of **Main Menu (Single Player → game), Settings, PATCH NOTES (changelog modal), ESC Pause**.
 
 ## Run
 
@@ -8,7 +8,7 @@ Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.5.6** now with 
 launch.bat          # interactive menu → Single Player wires to game.tscn, Multiplayer = toast (not yet)
 launch.bat play     # windowed (landing on Main Menu)
 launch.bat editor   # Godot editor
-launch.bat test     # headless tests 270 (exit 0/1)
+launch.bat test     # headless tests 355 (exit 0/1)
 launch.bat check    # validate scenes (headless --quit)
 launch.bat headless # headless run (CI)
 launch.bat docs     # open/print docs\README.md
@@ -30,6 +30,12 @@ Godot at `E:\GODOT\Godot_v4.8-dev4_win64*.exe` → `GODOT` env → `where godot`
 - `docs/TESTING.md` — suite
 - `docs/DESIGN.md` — expansion contract
 - `docs/CHANGELOG.md` — history
+
+## Visual Overhaul (0.6.0)
+
+- **World:** displaced 96×96 terrain with a matching trimesh collider (visuals = physics), boulders / rock fields / ice shards / frost fronds / glow reeds / wreck debris + a half-buried crashed hull (`world.gd`, seed 2026), procedural noise materials.
+- **Sky & post:** procedural sky shader (gradient + stars + aurora + sun), sky ambient/reflections, SSAO, SSR, glow levels 1-7 + HDR bloom, filmic tonemap, color grading, sun-aware fog + volumetric fog (`default_env.tres`); fill light + bigger sun angular size + longer shadows (`game.tscn` / `main.tscn`).
+- **Combat juice (`scripts/fx.gd`):** muzzle flashes, tracers, impact sparks/dust/scorches, explosions + debris, ejected energy cells, floating damage numbers. Camera shake + ADS viewmodel + landing poof (`player.gd`), drone charge telegraph + smoke trails (`enemy.gd`), HUD heat gauge + vignette + reactive crosshair (`ui.gd` / `crosshair_draw.gd`).
 
 ## Menu / Settings / Pause (0.5.6)
 

@@ -1,12 +1,12 @@
-# ARCHITECTURE — Tribeslide 0.5.6 — Menu + Settings + Patch Notes + Pause
+# ARCHITECTURE — Tribeslide 0.6.1 — Visual Overhaul + Rifle Viewmodel + Menu/Settings/Pause
 
 ## Engine & Config
 
 - **Engine:** Godot 4.8 dev4 (Forward+). `config_version=5`, `features=["4.8","Forward Plus"]`.
 - **Rendering:** `forward_plus`, `msaa_3d=Viewport configurable`, FXAA fallback, GI disabled, `threaded_cull_enabled=true`.
 - **Physics:** `120 Hz`, `max_steps 8`.
-- **World tone (0.5.5):** Earth terrain + alien sky — hills/ground (earth-like) + teal-blue volumetric fog (`0.012`), cyan glow (`0.6`), dark sky bg (`0.015/0.018/0.035`), reduced distance fog (`fog_enabled`), sun directional (`Color(0.95,0.92,0.85)` energy `1.35`). "Frontier frozen — alien earth hybrid." See `docs/WORLD.md`.
-- **Env:** `default_env.tres` (volumetric 0.012, glow 0.6/bloom 0.08, tonemap Filmic 1.1/6.0, bg 0.015/0.018/0.035). Modified at runtime by Settings (vol fog, fog_enabled, glow, brightness).
+- **World tone (0.6.0):** earth-like displaced terrain (`get_height` heightfield + matching trimesh collider) dressed with boulders/rocks/ice shards/fronds/glow reeds/wreck debris under a procedural alien sky (gradient + twinkling stars + dual aurora + sun disk). "Frontier frozen — alien earth hybrid." See `docs/WORLD.md`.
+- **Env:** `default_env.tres` — sky background (`background_mode=2`), sky ambient + sky reflections, SSAO (radius 1.4 / intensity 1.8), SSR (48 steps), glow levels 1-7 (level 4 = 1.0, bloom 0.12, HDR 0.9), sun-aware fog + volumetric fog (0.018), tonemap Filmic 1.05/6.0, adjustment grading (contrast 1.06 / saturation 1.18). Modified at runtime by Settings (vol fog, fog_enabled, glow, brightness).
 - **Autoloads (order matters):** `Settings` (`settings_manager.gd`) → `GameState` (`game_state.gd`). Settings loads `user://settings.cfg` before any scene applies video/audio.
 - **Audio buses:** `default_bus_layout.tres` → Master / Music / SFX (all linear 0-100 → `linear_to_db`). Settings owns volumes.
 - **Boot & icons:** `boot_splash/bg_color 0.02/0.02/0.035`, `icon.svg`.
@@ -14,9 +14,9 @@
 ## Directory Map
 
 ```
-AGENTS.md              # agent playbook — commands, never-rules, model routing, version protocol §7.5 (0.5.6)
+AGENTS.md              # agent playbook — commands, never-rules, model routing, version protocol §7.5 (0.6.0)
 project.godot          # main_scene = main_menu.tscn, config/version, autoloads Settings+GameState, bus layout, input map
-default_env.tres       # fog/glow/tonemap
+default_env.tres       # sky shader + ambient/reflections, SSAO/SSR/glow, fog + volumetric, tonemap + grading
 default_bus_layout.tres# Master, Music, SFX
 assets/
   banner.jpg           # menu background (copied from WEBSITE/banner.jpg, 1376×768, CompressedTexture2D uid://v8p3mx3x2ica)
@@ -28,8 +28,8 @@ scenes/
   main_menu.tscn       # Control MainMenu (script main_menu.gd) — entry point, BG now TextureRect banner
   game.tscn            # Node3D Game { WorldEnvironment, DirectionalLight3D, World, Player, UI, Pause } — single-player session
   main.tscn            # Node3D Main { WorldEnvironment, Light, World, Player, UI, Pause } — now also has Pause (fallback, mirrors game.tscn)
-  player.tscn          # CharacterBody3D (group=player, layer2) + Head/Camera/Ray/Gun + particles
-  enemy.tscn           # drone (layer4)
+  player.tscn          # CharacterBody3D (group=player, layer2) + Head/Camera/Ray + Aether Repeater viewmodel + BodyRig body + ski/jet particles
+  enemy.tscn           # drone (layer4): body + eye halo + gyro rings + pods + antenna
   shrine.tscn          # Area3D (layer8)
   world.tscn           # bare Node3D, world.gd generates at _ready()
 scripts/
@@ -40,8 +40,11 @@ scripts/
   main_menu.gd         # Control — Single/Multi/Settings/Patch Notes/Quit, toast, overlays, banner TextureRect bg + dim/gradient
   pause_menu.gd        # CanvasLayer PROCESS_MODE_ALWAYS — ESC pause (split _input/_unhandled_input), Resume/Settings/Quit
   game_state.gd        # Node autoload — cores/perks/save
-  player.gd            # CharacterBody3D + Settings sens/invert/fov, fixed W/S (forward-back)
-  enemy.gd / world.gd / shrine.gd / ui.gd / crosshair_draw.gd
+  player.gd            # CharacterBody3D + Settings sens/invert/fov, fixed W/S, ADS + camera trauma juice (0.6.0)
+  fx.gd                # static FX library — muzzle/tracer/impact/explosion/debris/damage numbers (no autoload, headless-safe)
+  enemy.gd             # drone AI + charge telegraph (CHARGE_TIME 0.55), <40% HP smoke, death explosion
+  world.gd             # displaced terrain + trimesh collider, hills, shrines, drones, props, environment details
+  shrine.gd / ui.gd / crosshair_draw.gd # shrine interact / HUD (vignette, heat gauge, reactive crosshair)
 ```
 
 ## Scene Graphs
@@ -69,15 +72,16 @@ MainMenu (Control, script main_menu.gd)
 ```
 Game (Node3D)
 ├── WorldEnvironment (env=default_env.tres)
-├── DirectionalLight3D (CSM2, shadow toggle via Settings)
+├── DirectionalLight3D (CSM2 + blend splits, 420 m shadows, light_volumetric_fog_energy 1.6; shadow toggle via Settings)
+├── FillLight (DirectionalLight3D rim, cyan 0.28, no shadows)
 ├── World (Node3D world.gd)
-│   ├── TerrainMesh Plane 1800, Ground Box 1800×8×1800, 55 Hills (Sphere y0.55), 5 Shrines (Area), 14 Enemies, 35 Pillars, 50 Crystals + Areas, Decals
-├── Player (CharacterBody3D) [group player, layer2; wish_dir = (fwd*(forward-back) + right*(right-left)).normalized() — 0.5.3 fix]
-└── UI (CanvasLayer 10, script ui.gd) → health/energy/cores/KPH/crosshair/flash/msg/DeathPanel/RedeemPanel
+│   ├── TerrainMesh 1800 (96×96 displaced via get_height) + Terrain trimesh collider, 55 Hills (Sphere y0.55 + sphere colliders), 5 Shrines (Area), 14 Enemies, 35 Pillars, 50 Crystals + Areas, env details (24 boulders, 190 rocks, 96 ice shards, 440 fronds, 60 reeds + 5 lights, 50 plates, 26 beams, crashed hull (300,-360)), Decals
+├── Player (CharacterBody3D) [group player, layer2; wish_dir = (fwd*(forward-back) + right*(right-left)).normalized() — 0.5.3 fix; ADS viewmodel + trauma shake + landing poof 0.6.0]
+└── UI (CanvasLayer 10, script ui.gd) → vignette + health/energy card + cores/KPH + heat/ammo card + reactive crosshair + msg/DeathPanel/RedeemPanel
 └── Pause (CanvasLayer 20, script pause_menu.gd, PROCESS_MODE_ALWAYS, set_process_input+unhandled) → Dim + PausePanel + SettingsPanel overlay
 ```
 
-**Main (fallback, now also paused):** Same as Game but root name `Main`; also has `Pause` CanvasLayer 20.
+**Main (fallback, now also paused):** Same as Game but root name `Main`; also has `FillLight` + `Pause` CanvasLayer 20.
 
 ## Autoloads
 
@@ -151,9 +155,10 @@ Layers: 1 World, 2 Player, 4 Enemy, 8 Shrine. Masks: player 1, ray 5, shrine 2. 
 
 ## Known Gaps
 
-- Hills are spheres y0.55, not heightmap.
-- `generate_terrain` has stubbed SurfaceTool code.
-- `main.tscn` now also has Pause (was missing before 0.5.3, fallback).
+- Hills remain sphere meshes + sphere colliders layered on the trimesh terrain (visual mounds y×0.55); the terrain itself is the displaced mesh.
+- No baked lightmaps/GI — lighting is realtime (`global_illumination/gi_mode="disabled"`).
+- Sky/aurora/stars are a procedural shader in `default_env.tres` (no cubemap asset).
+- `main.tscn` is a legacy fallback mirror of `game.tscn` (also has FillLight + Pause).
 - `ui.gd` `toggle_redeem` now guards `get_tree().paused`.
 - Settings `bindings` only for keys, mouse rebind only for shoot/aim.
 
@@ -165,6 +170,6 @@ See `docs/API.md`, `CONTROLS.md`, `PERKS.md`.
 
 - `Settings` + `PauseMenu` + `MainMenu` still thin in the runner — `test_game_version.gd` now gates version/changelog/menu naming. Still add `tests/test_settings_manager.gd` and `tests/test_pause_flow.gd` (headless-detached).
 - `ui.gd` `_refresh_redeem` still has hardcoded `VITALITY`/`THRUSTERS`/… list — refactor to `GameState.perk_defs` generic or add test that fails when `perk_defs.size()!=6` so CONTRACT violation surfaces.
-- `world.gd` terrain displacement loop is stub `pass` — document as "flat + hill colliders only" or remove `PlaneMesh` subdiv if truly flat (currently 80×80 quads). Keep `get_height` pure for future heightmap.
+- `world.gd` terrain is displaced (96×96 + trimesh); `tests/test_visual_fx.gd` greps the wiring but not runtime geometry — use `--scene res://scenes/game.tscn` headless boot as the smoke.
 - `launch.bat` `docs` command currently opens file via associated app — on headless/CI it just prints path; document as such.
 - Agent instructions live in root `AGENTS.md` (not a `DOCS/` tree). Keep AGENTS / DEVELOPMENT / ARCHITECTURE aligned.

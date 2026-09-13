@@ -37,3 +37,19 @@ ERROR: Failed loading scene: res://scenes/main_menu.tscn.
 [INFO] Sat 09/12/2026 21:31:35.23 play 
 [INFO] Sat 09/12/2026 21:33:51.53 play 
 [INFO] Sat 09/12/2026 21:39:18.38 check 
+[INFO] Sat 09/12/2026 21:41:16.29 check 
+[INFO] Sat 09/12/2026 21:41:56.85 check 
+Godot Engine v4.8.dev4.official.b56a91878 - https://godotengine.org
+
+[Settings] loaded from user://settings.cfg: { "video": { "resolution": (1920, 1080), "window_mode": 2, "vsync": 1, "msaa": 2, "max_fps": 120, "fov": 95, "shadows": 3, "volumetric_fog": false, "fog_enabled": false, "glow": true, "brightness": 1.05, "preset": "high" }, "audio": { "master": 80, "music": 75, "sfx": 85, "muted": false }, "controls": { "mouse_sens": 1.0, "invert_y": false, "fov_slider": 90 } }
+[Settings] video applied: { "resolution": (1920, 1080), "window_mode": 2, "vsync": 1, "msaa": 2, "max_fps": 120, "fov": 95, "shadows": 3, "volumetric_fog": false, "fog_enabled": false, "glow": true, "brightness": 1.05, "preset": "high" } msaa:2 vsync:true wm:2
+[Settings] audio applied: { "master": 80, "music": 75, "sfx": 85, "muted": false }
+[Settings] video applied: { "resolution": (1920, 1080), "window_mode": 2, "vsync": 1, "msaa": 2, "max_fps": 120, "fov": 95, "shadows": 3, "volumetric_fog": false, "fog_enabled": false, "glow": true, "brightness": 1.05, "preset": "high" } msaa:2 vsync:true wm:2
+[Settings] audio applied: { "master": 80, "music": 75, "sfx": 85, "muted": false }
+[INFO] Sat 09/12/2026 21:42:02.54 test 
+[INFO] Sat 09/12/2026 21:42:07.80 test 
+[INFO] Sat 09/12/2026 21:42:08.19 test EC=0 
+[INFO] Sat 09/12/2026 21:46:26.85 play 
+[INFO] Sat 09/12/2026 21:50:15.65 test 
+[INFO] Sat 09/12/2026 21:50:16.08 test EC=1 
+[INFO] Sat 09/12/2026 21:51:36.71 play 

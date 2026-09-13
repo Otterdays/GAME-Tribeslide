@@ -1,4 +1,4 @@
-# CONTROLS — Tribeslide 0.5.3
+# CONTROLS — Tribeslide 0.6.1
 
 ## Input Map (project.godot)
 
@@ -13,7 +13,7 @@ Ctrl      -> crouch (4194326)
 E         -> interact (heal at shrine)
 Tab       -> redeem (perk menu, 4194309)
 LMB (1)   -> shoot (hold 0.085s)
-RMB (2)   -> aim
+RMB (2)   -> aim (ADS: viewmodel rises to sight, spread ×0.4, less bob/sway)
 Esc       -> ui_cancel — REDEEM close → PAUSE toggle → SETTINGS close / rebinder cancel
 Mouse     -> look (yaw/pitch, via Settings sens 0.2-3.0×0.0022, invert_y, clamp -88..88, Head/Camera3D)
 ```
@@ -40,9 +40,11 @@ Hold `Space` in air `energy>0.5`. Thrust ` (28+4*thrusters)*(1+0.18*thrusters)/s
 
 Settings `invert_y` flips pitch: `pitch += dy*sens` if invert else `pitch -= dy*sens`. `mouse_sens` multi via `Settings` signal.
 
-## Combat, Redeem, UI — unchanged (see 0.4)
+## Combat, Redeem, UI (0.6.0 juice)
 
-Shoot: `0.085s`, spread `0.008+heat*0.004+speed*0.00018`, heat +0.18 decay1.2 cap6, dmg `18*damage_mult`, ray 400 mask `0b101`, muzzle/tracer/impact/sparks, recoil `0.85` decay8.
+Shoot: `0.085s`, spread `0.008+heat*0.004+speed*0.00018` ×`lerp(1.0,0.4,aim_blend)` (RMB ADS), heat +0.18 decay 1.2 cap 6, dmg `18*damage_mult`, ray 400 mask `0b101`. Juice: heat-tinted muzzle flash, ejected energy cell, tracer, impact spray/scorch decal, floating damage numbers, recoil + trauma camera shake. Landing (fall < -7 m/s) adds camera dip + snow-poof burst.
+
+HUD: reactive crosshair (spread/heat gaps, ADS ticks, lock-on tint), hit marker (red X + ring on kill), directional damage blip + red vignette heartbeat, heat gauge with state text (VENTING—SLOW FIRE / HEAT RISING / INFINITE•READY), core punch, slide-up message, death slam.
 
 Redeem `Tab` → grid 6 perks, heal `E` at shrine `2 cores→+35HP`, `ui_cancel` closes redeem.
 

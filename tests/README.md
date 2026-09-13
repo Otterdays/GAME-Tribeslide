@@ -17,6 +17,7 @@ Zero dependencies. Runs via `launch.bat test` or directly:
 | `test_world.gd` | `get_height` determinism, hill/shrine/enemy ranges, scene loads |
 | `test_shrine.gd` | scene constants, heal guards (2⬡/35HP), `is_player_near`, beacon math |
 | `test_game_version.gd` | `config/version` ↔ CHANGELOG latest semver, README/AGENTS grep, parser fixture, no `v0.4` in main_menu |
+| `test_visual_fx.gd` | 0.6.0: fx.gd null-host no-ops + pure helpers, crosshair_draw contract, HUD/player/enemy/world/env wiring greps, `.tscn` comment-poison invariant |
 | `check_main_menu.gd` | standalone smoke: InputMap + `main_menu`/`game` loads. **Not** in `SUITES` — run via `-s res://tests/check_main_menu.gd` |
 | `mock_player_for_shrine.gd` | minimal Node3D mock for shrine heal test |
 
@@ -76,11 +77,11 @@ var SUITES := [
 [Suite ...]
   -> test_game_state.gd: 48 passed / 48 total
 === SUMMARY ===
-Passed: 270 / 270
+Passed: 355 / 355
 [RESULT] PASS
 ```
 
-Exit code 0 pass, 1 fail — CI-friendly. Count is the runner `=== SUMMARY ===` total (6 suites in `SUITES`). `check_main_menu.gd` is extra and not included. If this README’s number disagrees with `launch.bat test`, trust the runner and patch this file.
+Exit code 0 pass, 1 fail — CI-friendly. Count is the runner `=== SUMMARY ===` total (7 suites in `SUITES`). `check_main_menu.gd` is extra and not included. If this README’s number disagrees with `launch.bat test`, trust the runner and patch this file.
 
 ## Manual vs Automated
 

@@ -17,6 +17,35 @@ In-game **PATCH NOTES** (Main Menu) parses this file via `scripts/game_version.g
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-09-12 — Aether Repeater Rifle Viewmodel
+
+### Changed
+- `scenes/player.tscn`: rebuilt the first-person Aether Repeater into a substantially thicker rifle silhouette with a widened receiver, stock/cheek rest, energy magazine, trigger guard, top rail, front/rear sights, handguard bands, cooling ribs, side plates, charging handle, and ejection detail. Existing `Muzzle` and `EjectPort` marker paths remain compatible with `scripts/player.gd` fire FX.
+- `tests/test_visual_fx.gd`: added a source-level contract for the layered rifle geometry and preserved firing markers.
+- Docs aligned to 0.6.1: `README.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/CONTROLS.md`, `docs/API.md` version references (fixes `tests/test_game_version.gd` README gate).
+
+## [0.6.0] - 2026-09-12 — Visual Overhaul
+
+### Added
+- `scripts/fx.gd` — shared combat "juice" library (static, autoload-free, headless-safe). Pure helpers `heat_color()` / `trauma_offset()` / `crosshair_gap()` plus spawners: `muzzle_flash` (additive star + glow core + omni pop), `tracer` beams, `impact` (enemy discharge vs world sparks + dust + scorch decal), `explosion` (blast core + shock ring + smoke + debris + light), `debris`, `vent_shard` (ejected energy cell), `damage_number` (floating Label3D), `particle_burst`.
+- `scenes/player.tscn` — detailed first-person kit: Aether Repeater viewmodel (receiver/barrel/magazine/rails/sights parts), `ViewArms` gloved arms, `BodyRig` third-person body (chest/legs/boots/skis + trim), `Muzzle`/`EjectPort` markers, `HeatVents` emissive plate.
+- `player.gd` — ADS aim (`aim_blend` blends hip→sight pose, spread ×0.4), camera juice (trauma shake, landing dip, speed bob, turn roll), recoil pitch kick, heat-vent glow ramp, body-rig lean/crouch squash. Fire juice: heat-tinted muzzle flash, energy-cell ejection, tracer, impact FX, damage numbers. Landing snow-poof burst (`_update_landing`).
+- `enemy.gd` + `scenes/enemy.tscn` — upgraded drone (gyro rings, under-wing pods, antenna + tip light, eye halo, glow disc) with `CHARGE_TIME = 0.55` windup telegraph (`_update_telegraph`: gyro spin-up, eye flare, forward lean), recoil kick, <40% HP smoke trail, tracer + muzzle flash on shoot, explosion + debris on death, HUD kill marker.
+- `world.gd` — real displaced terrain: 96×96 mesh follows `get_height()`, analytic normals, `ConcavePolygonShape3D` trimesh collider from the same vertex data; hills snapped onto the surface. New `spawn_environment_details()` (seed 2026): 24 collidable boulders, 190-rock field + 96 ice shards + 440 frost fronds (40 clusters) + 60 glow reeds + 50 wreck plates + 26 wreck beams via `MultiMesh`, 5 reed accent lights, half-buried crashed hull landmark at (300, -360) with colliders + glowing reactor leak. Procedural noise/emission materials (`_make_noise_material`), terrain-safe spawn (`_lift_player_above_terrain`).
+- `default_env.tres` — post-processing overhaul: procedural sky shader (gradient zenith/horizon/dusk + twinkling stars + dual aurora bands + sun disk/halo), sky ambient + sky reflections, SSAO (1.4/1.8), SSR (48 steps), glow levels 1–7 + HDR bloom, filmic tonemap 1.05, color grading (contrast 1.06 / saturation 1.18), sun-aware fog + volumetric fog.
+- `scenes/game.tscn` + `scenes/main.tscn` — `FillLight` rim DirectionalLight3D, sun `light_angular_distance 0.6` + `light_volumetric_fog_energy 1.6`, shadow blend splits + 420 m max distance, player spawn raised y 8→20.
+- `tests/test_visual_fx.gd` (registered in `SUITES`) — fx.gd null-host no-ops, heat ramp, trauma bounds, crosshair contract, HUD/player/enemy/world/env/scene wiring greps, `.tscn` comment-poison invariant. Runner now **355 / 355**.
+
+### Changed
+- `scripts/ui.gd` — modern HUD: card-styled health/energy with title, radial vignette with red damage heartbeat (`hit_flash(dir_angle)` direction blip), ammo card with heat gauge + state text, reactive crosshair feed (`_feed_crosshair`: mirrored spread + ray lock-on), `hitmarker(kill)` markers, core-count punch tween, slide-up messages, pop-in Redeem panel, slam-in death panel.
+- `scripts/crosshair_draw.gd` — reactive crosshair: spread-reactive gap, heat ring + tint, ADS corner ticks, lock-on tint, hit/kill X markers, damage-direction arc.
+- `docs/*`, `README.md`, `AGENTS.md` — 0.6.0 documentation pass (world/sky/combat/HUD), test count 270→355.
+
+### Fixed
+- Flat terrain: `world.gd` displacement stub replaced with a real heightfield mesh + matching trimesh collider (visuals now match physics; see `docs/WORLD.md`).
+- `ui.gd` was missing `hitmarker()` while `player.gd` already called `hud.hitmarker(false)` (silent error per enemy hit) — implemented with hit/kill variants.
+- Player spawn could start inside displaced hills — scene spawns raised (`y=20`) + `World._lift_player_above_terrain()`.
+
 ## [0.5.6] - 2026-09-12 — Agent Routing Policy
 
 ### Changed

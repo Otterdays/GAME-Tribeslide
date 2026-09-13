@@ -1,4 +1,4 @@
-# API — GDScript Reference (0.5.5 — Menu + Settings + Patch Notes + Pause)
+# API — GDScript Reference (0.6.1 — Visual Overhaul + Rifle Viewmodel + Menu/Settings/Pause)
 
 All paths `res://scripts/*.gd`. Autoloads `Settings` + `GameState` globally.
 
@@ -67,6 +67,27 @@ Settings.reset_section("video")
 ## GameState (`res://scripts/game_state.gd`) — Node autoload (second)
 
 See previous entry; unchanged except now loads after Settings. Same `perk_defs` 6 perks, same `get_*`, `try_buy`, `add_cores`, `save/load` `tribeslide_save.json`.
+
+---
+
+## FX (`res://scripts/fx.gd`) — static library (0.6.0, no autoload, headless-safe)
+
+Shared combat/world "juice". Every spawner is null-host safe (returns early) and frees its nodes via tweens that ignore `Engine.time_scale` (death slow-mo never leaks one-shot FX).
+
+```gdscript
+static func heat_color(heat, heat_max) -> Color      # cyan→orange→red ramp (muzzle tint / vents / HUD)
+static func trauma_offset(trauma, phase) -> Vector3  # camera shake offset, |amp| <= trauma²·0.09, deterministic
+static func crosshair_gap(spread_ratio) -> float     # lerp 5..20 px
+static func particle_burst(root, pos, dir, count, col_a, col_b, vel_min, vel_max, size_min, size_max, life, gravity_y:=-9.0, spread:=40.0, quad:=false)
+static func tracer(root, from, to, color, width:=0.03)          # emissive beam, 0.045s
+static func muzzle_flash(muzzle:Node3D, color:=cyan, energy:=6.0, scale:=1.0)  # star + core + omni pop
+static func impact(root, pos, normal, hit_enemy:=false)         # enemy: cyan discharge + light; world: sparks + dust + scorch
+static func scorch(root, pos, normal, radius:=0.55)             # fading dark decal (surface-aligned)
+static func explosion(root, pos, scale:=1.0)                    # blast core + shock ring + sparks + smoke + debris + light
+static func debris(root, pos, count:=6, energy:=7.0)            # tumbling tween chunks
+static func vent_shard(root, origin:Transform3D, eject_vel, tint:=cyan)  # ejected energy cell
+static func damage_number(root, pos, amount:int, color:=amber)  # billboard Label3D rise + fade
+```
 
 ---
 
@@ -176,29 +197,39 @@ func _quit_to_menu() # unpause → change_scene_to_file(main_menu.tscn)
 
 ---
 
-## Player (`res://scripts/player.gd`) — CharacterBody3D (0.5.3 fix)
+## Player (`res://scripts/player.gd`) — CharacterBody3D (0.5.3 W/S fix + 0.6.0 juice)
 
-W/S fix + Settings integration:
+Settings integration + visual overhaul state:
 ```gdscript
 var mouse_sens_base := 0.0022
 var mouse_sens := 0.0022
 var invert_y:bool
+# 0.6.0 juice state
+var is_aiming:bool, aim_blend:float         # RMB ADS: viewmodel hip→sight, spread ×0.4
+var trauma:float, shake_phase:float         # camera shake energy → FX.trauma_offset()
+var recoil_pitch:float, land_dip:float      # fire kick / landing camera dip
+var yaw_vel:float, crouch_blend:float, jet_blend:float
 func _ready() # + reads Settings mouse_sens/invert_y/fov, connects setting_changed
 func _on_setting_changed(section,key,value) # sens→mouse_sens, invert_y, fov→cam.fov
 func _input(event) # pitch uses invert_y, ui_cancel only closes redeem (marks handled, lets Pause own ESC), click recapture checks Pause.is_paused
+func _process(delta) # camera juice (trauma/dip/speed bob/turn roll), viewmodel pose (hip↔ADS + sway + recoil), heat-vent glow ramp, BodyRig lean/crouch squash, JetLight blend
+func _try_shoot() # heat-tinted FX.muzzle_flash + FX.vent_shard eject + FX.tracer + FX.impact + FX.damage_number; recoil + trauma kick
+func _update_landing(fall_speed) # landing dip + trauma + snow-poof burst when fall < -7 m/s
+func take_damage(amount, from) # HUD hit_flash(dir_angle): front 0, right + (atan2 in cam space)
 # _physics_process fix (0.5.3): inp.y = move_forward - move_back (was inverted)
 # wish_dir = (fwd * inp.y + right * inp.x).normalized()  # fwd=-basis.z, right=basis.x
 ```
 
-Rest identical: tuning vars, ski/jet physics, shooting, damage, die/respawn.
+`scenes/player.tscn`: `Head/Camera3D/Gun` Aether Repeater viewmodel (receiver/barrel/grip/magazine/rails/sights/HeatVents/Sight parts) + `ViewArms` (ArmL/ArmR), `Muzzle`/`EjectPort` markers, `BodyRig` (Chest/ChestTrim/LegL/LegR/BootL/BootR/SkiL/SkiR, cast_shadow off), `SkiParticles`/`JetParticles`/`JetSmoke`/`JetLight`.
 
 ---
 
-## World / Enemy / Shrine / UI / crosshair_draw
+## World / Enemy / Shrine / UI / crosshair_draw (0.6.0)
 
-Unchanged except `ui.gd` `toggle_redeem()` now guards `if get_tree().paused: return` to not open redeem while paused.
-
-See ARCHITECTURE for values.
+- **Enemy** (`enemy.gd`): `const CHARGE_TIME := 0.55`; `_update_telegraph(delta)` drives gyro spin-up, eye flare/scale and forward lean while charging; `recoil_kick` shoves the drone back on fire; below 40% HP it trails smoke (`FX.particle_burst`); `shoot_at_player()` fires `FX.tracer` + `FX.muzzle_flash`; `die()` fires `FX.explosion` and calls `player_node.hud.hitmarker(true)` when present. Scene adds Gyro (RingH/RingV), PodL/PodR, Antenna/AntTip, EyeHalo, GlowDisc.
+- **UI** (`ui.gd`): `_build_hud()` builds the vignette TextureRect (radial red damage heartbeat), health/energy card ("◆ TRIBESLIDE // AETHER FRONTIER"), 56×56 crosshair, ammo card with `heat_bar` + `heat_state_label`. API: `hit_flash(dir_angle := -999.0)` (vignette + crosshair damage blip), `hitmarker(kill:bool)` (X hit-marker; red X + ring on kill), `_update_heat(player)` (`HEAT_MAX = 6.0` — VENTING—SLOW FIRE / HEAT RISING / INFINITE•READY), `_feed_crosshair(player)` (mirrors `player._try_shoot` spread formula; ray lock-on via `Head/Camera3D/RayCast3D`). `show_msg` slides up, `toggle_redeem` pops in, `show_death` slams in, `update_cores` punches; `toggle_redeem()` still guards `if get_tree().paused: return`.
+- **crosshair_draw.gd**: property contract fed by `ui.gd` — `spread_ratio`, `heat_ratio`, `aim_blend`, `locked`, `hit_timer`, `kill_timer`, `dmg_angle` (sentinel -999.0), `dmg_timer`. `_process` decays timers; `_draw` renders outline ticks (gap = `FX.crosshair_gap`), heat ring arc (`FX.heat_color`), ADS corner ticks, lock-on tint, hit/kill markers and the damage-direction arc.
+- **World** (`world.gd`): see `docs/WORLD.md` — displaced terrain (96×96) + trimesh collider, environment details (seed 2026), `_lift_player_above_terrain()`.
 
 ---
 

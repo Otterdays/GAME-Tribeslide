@@ -70,6 +70,7 @@ var SUITES := [
 	"res://tests/test_world.gd",
 	"res://tests/test_shrine.gd",
 	"res://tests/test_game_version.gd",
+	"res://tests/test_visual_fx.gd",
 ]
 
 func _init():
