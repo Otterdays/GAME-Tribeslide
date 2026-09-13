@@ -1,18 +1,78 @@
 extends Control
-func _draw():
-	var c = Vector2(size.x*0.5, size.y*0.5)
-	var col = Color(1,1,1,0.92)
-	var col2 = Color(1,1,1,0.35)
-	# outer lines
-	draw_line(c + Vector2(-10,0), c + Vector2(-3,0), col, 1.5)
-	draw_line(c + Vector2(3,0), c + Vector2(10,0), col, 1.5)
-	draw_line(c + Vector2(0,-10), c + Vector2(0,-3), col, 1.5)
-	draw_line(c + Vector2(0,3), c + Vector2(0,10), col, 1.5)
+
+# Reactive crosshair — state is fed by ui.gd each frame (see ui._feed_crosshair)
+const FX = preload("res://scripts/fx.gd")
+
+var spread_ratio := 0.0   # 0..1 — bloom radius follows weapon spread
+var heat_ratio := 0.0     # 0..1 — heat ring fill
+var aim_blend := 0.0      # 0..1 — ADS tightens the ticks, reveals corner marks
+var locked := false       # raycast is on an enemy
+var hit_timer := 0.0      # >0 while a hit marker shows
+var kill_timer := 0.0     # >0 while a kill marker shows
+var dmg_angle := -999.0   # radians, front = 0; -999 = no direction blip
+var dmg_timer := 0.0
+
+func _process(delta: float) -> void:
+	hit_timer = max(0.0, hit_timer - delta)
+	kill_timer = max(0.0, kill_timer - delta)
+	dmg_timer = max(0.0, dmg_timer - delta)
+	queue_redraw()
+
+func _draw() -> void:
+	var c := Vector2(size.x * 0.5, size.y * 0.5)
+	# heat tints the reticle white -> cyan -> amber -> red
+	var col := Color(1, 1, 1, 0.92)
+	if heat_ratio > 0.001:
+		col = col.lerp(FX.heat_color(heat_ratio * 6.0, 6.0), clampf(heat_ratio * 0.9, 0.0, 0.9))
+	if locked:
+		col = col.lerp(Color(0.35, 1, 0.85, 1.0), 0.75)
+	var gap := FX.crosshair_gap(spread_ratio)
+	var tick := 7.0 - aim_blend * 2.0
+	# 4 main ticks with a dark outline so they read on any terrain
+	var dirs: Array[Vector2] = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]
+	for dir in dirs:
+		var a := c + dir * gap
+		var b := c + dir * (gap + tick)
+		draw_line(a, b, Color(0, 0, 0, 0.55 * col.a), 3.0)
+		draw_line(a, b, col, 1.6)
+	# corner diagonals fade in while aiming (ADS)
+	if aim_blend > 0.01:
+		var d_col := Color(col.r, col.g, col.b, col.a * 0.55 * aim_blend)
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				var o := Vector2(sx, sy)
+				draw_line(c + o * 7.0, c + o * 5.0, d_col, 1.2)
 	# center dot
-	draw_circle(c, 1.3, col)
-	# diag ticks when aiming
-	draw_line(c+Vector2(-6,-6), c+Vector2(-4,-4), col2, 1)
-	draw_line(c+Vector2(6,-6), c+Vector2(4,-4), col2, 1)
-	draw_line(c+Vector2(-6,6), c+Vector2(-4,4), col2, 1)
-	draw_line(c+Vector2(6,6), c+Vector2(4,4), col2, 1)
-func _process(_d): queue_redraw()
+	draw_circle(c, 1.6 if locked else 1.2, col)
+	# heat ring — radial progress, fills clockwise from the top
+	if heat_ratio > 0.01:
+		draw_arc(c, 13.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(heat_ratio, 0.0, 1.0), 28,
+			FX.heat_color(heat_ratio * 6.0, 6.0), 1.6)
+	# hit marker — white X ticks snapping outward
+	if hit_timer > 0.0:
+		var k := hit_timer / 0.18
+		var h_col := Color(1, 1, 1, k)
+		var r0 := 5.0
+		var r1 := 5.0 + 5.0 * k
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				var o := Vector2(sx, sy).normalized()
+				draw_line(c + o * r0, c + o * r1, Color(0, 0, 0, 0.5 * k), 3.2)
+				draw_line(c + o * r0, c + o * r1, h_col, 1.8)
+	# kill marker — bigger red X + expanding ring
+	if kill_timer > 0.0:
+		var kk := kill_timer / 0.35
+		var k_col := Color(1, 0.35, 0.25, kk)
+		var r0b := 5.0 + (1.0 - kk) * 6.0
+		var r1b := 12.0 + (1.0 - kk) * 10.0
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				var o := Vector2(sx, sy).normalized()
+				draw_line(c + o * r0b, c + o * r1b, Color(0, 0, 0, 0.5 * kk), 4.4)
+				draw_line(c + o * r0b, c + o * r1b, k_col, 2.6)
+		draw_arc(c, 15.0 + (1.0 - kk) * 8.0, 0.0, TAU, 32, k_col, 1.6)
+	# damage direction blip — red arc on the rim pointing at the attacker
+	if dmg_timer > 0.0 and dmg_angle > -900.0:
+		var da := clampf(dmg_timer, 0.0, 1.0)
+		var ang := -PI / 2.0 + dmg_angle
+		draw_arc(c, 15.0, ang - 0.5, ang + 0.5, 16, Color(1, 0.22, 0.22, 0.9 * da), 4.0)

@@ -1,4 +1,4 @@
-# AGENTS.md — Tribeslide: Aether Frontier (0.5.5)
+# AGENTS.md — Tribeslide: Aether Frontier (0.5.6)
 
 > Auto-loaded project instructions. **This file wins** when it conflicts with generic IDE/user rules. Follow **Documentation Maintenance**. Do not skip it.
 
@@ -107,6 +107,15 @@ tests/   run_tests.gd (SUITES is a manual list) + test_*.gd (each exports run(ct
 
 ## 6. Multi-agent hygiene
 
+### 6.1 Model routing
+
+- **Primary:** current orchestrator is `gpt-5.6-luna`.
+- **Delegate:** for most substantial tasks, spawn at least one bounded, independent sidecar with `model="gpt-6-astra"` and `reasoning_effort="low"` when `multi_agent_v1` is available. Prefer review, exploration, docs, tests, or disjoint code slices.
+- **Keep local:** tiny tasks, critical-path work, high-conflict single-writer files, or work without a safe split.
+- **Integrate:** Luna reviews Astra output, resolves conflicts, runs checks/tests, updates docs/changelog, and owns final result.
+- **Fallback:** if Astra or subagent tooling is unavailable, continue locally; never claim delegation that did not happen. This repo rule does not change global Codex defaults.
+- **Communication:** `Caveman ULTRA` is default for agent updates/final responses. Keep code, exact errors, safety warnings, and irreversible-action confirmations unambiguous.
+
 Two AIs may edit concurrently. `launch.bat` writes `.launch.lock` briefly — if present, read it and wait; do not kill Godot.
 
 - **Safe in parallel:** `docs/` and `tests/` with **unique filenames**.
@@ -154,7 +163,7 @@ If you think docs need no change, say why in the summary (e.g. "internal rename,
 1. **Patch, don't drift:** root `README.md` = elevator + Run table; `docs/README.md` = full layout. Keep them aligned.
 2. **CHANGELOG always:** Keep a Changelog. While working, bullets go under `## [Unreleased]`. On a version bump, follow **§7.5**. Cite files (e.g. `player.gd:166`).
 3. **Be precise:** paths, scene nodes, bus names, `user://` paths, defaults. Prefer `res://scenes/game.tscn` over "the game scene".
-4. **Version:** canonical number is `project.godot` `application/config/version` (now **0.5.5**). Menu Patch Notes parse `docs/CHANGELOG.md`. Headers on README/AGENTS/ARCHITECTURE should mention it — `test_game_version.gd` greps README + AGENTS.
+4. **Version:** canonical number is `project.godot` `application/config/version` (now **0.5.6**). Menu Patch Notes parse `docs/CHANGELOG.md`. Headers on README/AGENTS/ARCHITECTURE should mention it — `test_game_version.gd` greps README + AGENTS.
 5. **Verify:** `launch.bat check` and `launch.bat test` when relevant. Headless-load menu/game if you touched boot/settings/pause.
 
 ### 7.4 Definition of Done

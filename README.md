@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.5.5** now with **Main Menu (Single Player → game), Settings, PATCH NOTES (changelog modal), ESC Pause**.
+Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.5.6** now with **Main Menu (Single Player → game), Settings, PATCH NOTES (changelog modal), ESC Pause**.
 
 ## Run
 
@@ -31,7 +31,7 @@ Godot at `E:\GODOT\Godot_v4.8-dev4_win64*.exe` → `GODOT` env → `where godot`
 - `docs/DESIGN.md` — expansion contract
 - `docs/CHANGELOG.md` — history
 
-## Menu / Settings / Pause (0.5.5)
+## Menu / Settings / Pause (0.5.6)
 
 - **Menu:** `Single Player` → `res://scenes/game.tscn` (1800 terrain, 55 hills, 14 drones), `Multiplayer` toast placeholder, `Settings` panel (Video/Audio/Controls), **`PATCH NOTES`** overlay (`docs/CHANGELOG.md` via `game_version.gd`), `Quit`. Background `assets/banner.jpg` (copied from `WEBSITE/banner.jpg`, 1376×768 `TextureRect` + `BGDim` 0.58 overlay, pulse `modulate`). Subtitle version comes from `project.godot` `config/version` (not hardcoded).
 - **Settings:** `user://settings.cfg` ConfigFile. Video: Res, Window Mode, V-Sync, MSAA, Max FPS, FOV, Shadows, Fog, Glow, Brightness (all functional via DisplayServer/Viewport/Environment/Light/Engine/Camera). Audio: Master/Music/SFX buses. Controls: sens 0.2-3×, Invert Y, per-action Rebind → `InputMap` + saved `bindings`. W/S fixed 0.5.3 (`forward-back`).
@@ -51,6 +51,6 @@ VITALITY ♥, THRUSTERS ▲, SLIDE ◢, OVERCHARGE ◆, SURVIVALIST ✦, SCAVENG
 
 ## Note for AI Teammate
 
-Two AIs concurrent. `launch.bat` writes `.launch.lock`; read `scenes/*.tscn` before overwrite. `Settings`+`GameState` single-writer; `docs/`+`tests/` safe to extend. No git yet. Follow `AGENTS.md`.
+Concurrent agents possible. `launch.bat` writes `.launch.lock`; read `scenes/*.tscn` before overwrite. `Settings`+`GameState` single-writer; `docs/`+`tests/` safe to extend. Primary `gpt-5.6-luna`; delegate substantial independent work to `gpt-6-astra` low when available. Follow `AGENTS.md`.
 
 Happy sliding. ⬡

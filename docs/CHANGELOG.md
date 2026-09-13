@@ -17,6 +17,12 @@ In-game **PATCH NOTES** (Main Menu) parses this file via `scripts/game_version.g
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-09-12 — Agent Routing Policy
+
+### Changed
+- `AGENTS.md` now routes substantial independent work to `gpt-6-astra` at low reasoning when available, with `gpt-5.6-luna` owning integration, validation, docs, changelog, and final result.
+- `AGENTS.md`, `docs/DEVELOPMENT.md`, `README.md`, and `docs/README.md` document concurrent-agent hygiene and default `Caveman ULTRA` communication.
+
 ## [0.5.5] - 2026-09-02 — Patch Notes Modal
 
 ### Added

@@ -1,4 +1,4 @@
-# ARCHITECTURE — Tribeslide 0.5.5 — Menu + Settings + Patch Notes + Pause
+# ARCHITECTURE — Tribeslide 0.5.6 — Menu + Settings + Patch Notes + Pause
 
 ## Engine & Config
 
@@ -14,7 +14,7 @@
 ## Directory Map
 
 ```
-AGENTS.md              # agent playbook — commands, never-rules, version protocol §7.5 (0.5.5)
+AGENTS.md              # agent playbook — commands, never-rules, model routing, version protocol §7.5 (0.5.6)
 project.godot          # main_scene = main_menu.tscn, config/version, autoloads Settings+GameState, bus layout, input map
 default_env.tres       # fog/glow/tonemap
 default_bus_layout.tres# Master, Music, SFX

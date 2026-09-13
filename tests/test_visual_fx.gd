@@ -1,0 +1,165 @@
+extends RefCounted
+
+# Tests for the 0.6.0 visual overhaul:
+# - fx.gd pure helpers (heat ramp, trauma shake, crosshair gap) + null-host safety
+# - crosshair_draw.gd property contract used by ui.gd
+# - HUD / player / enemy / world wiring (source-level contracts, same idea as
+#   test_game_version.gd's grep checks — most of these need autoloads to run)
+# - .tscn comment-poison invariant (a '#' line in a .tscn corrupts the parser)
+
+const FX = preload("res://scripts/fx.gd")
+
+func _read(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ""
+	return f.get_as_text()
+
+func run(ctx):
+	ctx.suite("VisualFX: fx.gd loads + null-host no-ops")
+	ctx.assert_not_null(FX, "fx.gd loads")
+	ctx.assert_eq(FX.particle_burst(null, Vector3.ZERO, Vector3.UP, 4,
+		Color.WHITE, Color.WHITE, 1.0, 2.0, 0.1, 0.2, 0.5), null, "particle_burst null host -> null")
+	FX.tracer(null, Vector3.ZERO, Vector3.ONE * 5.0, Color.WHITE, 0.03)
+	FX.muzzle_flash(null)
+	FX.impact(null, Vector3.ZERO, Vector3.UP)
+	FX.scorch(null, Vector3.ZERO, Vector3.UP)
+	FX.explosion(null, Vector3.ZERO)
+	FX.debris(null, Vector3.ZERO)
+	FX.vent_shard(null, Transform3D(), Vector3.UP)
+	FX.damage_number(null, Vector3.ZERO, 12)
+	ctx.assert_true(true, "all spawners nuвЂ“host safe (no crash)")
+
+	ctx.suite("VisualFX: heat_color ramp")
+	var c0: Color = FX.heat_color(0.0, 6.0)
+	ctx.assert_approx(c0.r, 0.2, 0.001, "heat 0 = cyan r")
+	ctx.assert_approx(c0.g, 0.9, 0.001, "heat 0 = cyan g")
+	ctx.assert_approx(c0.b, 1.0, 0.001, "heat 0 = cyan b")
+	var c3: Color = FX.heat_color(3.0, 6.0)
+	ctx.assert_approx(c3.r, 1.0, 0.001, "heat half r")
+	ctx.assert_approx(c3.g, 0.55, 0.001, "heat half g (orange)")
+	var c6: Color = FX.heat_color(6.0, 6.0)
+	ctx.assert_approx(c6.g, 0.12, 0.001, "heat full -> red g")
+	ctx.assert_approx(c6.b, 0.05, 0.001, "heat full -> red b")
+	var prev_r := -1.0
+	var monotonic := true
+	for i in 5:
+		var r: float = FX.heat_color(float(i) * 1.5, 6.0).r
+		if r < prev_r - 0.0001:
+			monotonic = false
+		prev_r = r
+	ctx.assert_true(monotonic, "red channel monotonic over full ramp")
+	var over: Color = FX.heat_color(999.0, 6.0)
+	ctx.assert_approx(over.g, 0.12, 0.001, "overheat clamps to red")
+	var zero_max: Color = FX.heat_color(0.5, 0.0)
+	ctx.assert_approx(zero_max.g, 0.12, 0.001, "heat_max 0 guard clamps to full")
+
+	ctx.suite("VisualFX: trauma_offset bounds + determinism")
+	var z := FX.trauma_offset(0.0, 123.4)
+	ctx.assert_approx(z.length(), 0.0, 0.0001, "trauma 0 -> zero offset")
+	var s1 := FX.trauma_offset(1.0, 7.7)
+	var s2 := FX.trauma_offset(1.0, 7.7)
+	ctx.assert_approx(s1.x, s2.x, 0.000001, "deterministic at same phase (x)")
+	ctx.assert_approx(s1.z, s2.z, 0.000001, "deterministic at same phase (z)")
+	var bound := 0.09 + 0.0001
+	ctx.assert_true(abs(s1.x) <= bound and abs(s1.y) <= bound and abs(s1.z) <= bound,
+		"trauma 1 within amp bound")
+	var half := FX.trauma_offset(0.5, 3.3)
+	var hb := 0.25 * 0.09 + 0.0001
+	ctx.assert_true(abs(half.x) <= hb and abs(half.y) <= hb and abs(half.z) <= hb,
+		"trauma 0.5 scales quadratically")
+	var worst := 0.0
+	for i in 60:
+		var v := FX.trauma_offset(1.0, float(i) * 1.37)
+		worst = max(worst, max(abs(v.x), max(abs(v.y), abs(v.z))))
+	ctx.assert_true(worst <= bound, "amp bound holds across phases (worst %.4f)" % worst)
+
+	ctx.suite("VisualFX: crosshair_gap range")
+	ctx.assert_approx(FX.crosshair_gap(0.0), 5.0, 0.001, "gap min 5")
+	ctx.assert_approx(FX.crosshair_gap(1.0), 20.0, 0.001, "gap max 20")
+	ctx.assert_approx(FX.crosshair_gap(0.5), 12.5, 0.001, "gap midpoint 12.5")
+	ctx.assert_approx(FX.crosshair_gap(-2.0), 5.0, 0.001, "gap clamps low")
+	ctx.assert_approx(FX.crosshair_gap(3.0), 20.0, 0.001, "gap clamps high")
+
+	ctx.suite("VisualFX: crosshair_draw contract")
+	var ch = load("res://scripts/crosshair_draw.gd").new()
+	ctx.assert_not_null(ch, "crosshair_draw instantiates headless")
+	ctx.assert_eq(ch.spread_ratio, 0.0, "default spread_ratio 0")
+	ctx.assert_eq(ch.heat_ratio, 0.0, "default heat_ratio 0")
+	ctx.assert_eq(ch.aim_blend, 0.0, "default aim_blend 0")
+	ctx.assert_false(ch.locked, "default not locked")
+	ctx.assert_eq(ch.hit_timer, 0.0, "default hit_timer 0")
+	ctx.assert_eq(ch.kill_timer, 0.0, "default kill_timer 0")
+	ctx.assert_eq(ch.dmg_angle, -999.0, "default dmg_angle sentinel")
+	ctx.assert_true(ch.has_method("_draw"), "crosshair has _draw")
+	# ui.gd feeds these every frame — prove the property write path works
+	ch.spread_ratio = 0.7
+	ch.heat_ratio = 0.4
+	ch.locked = true
+	ch.hit_timer = 0.18
+	ch.dmg_angle = 0.5
+	ctx.assert_approx(ch.spread_ratio, 0.7, 0.0001, "spread_ratio writable (ui feed)")
+	ctx.assert_approx(ch.heat_ratio, 0.4, 0.0001, "heat_ratio writable")
+	ctx.assert_true(ch.locked, "locked writable")
+	# marker timers decay in _process
+	ch._process(0.1)
+	ctx.assert_approx(ch.hit_timer, 0.08, 0.0001, "hit_timer decays in _process")
+	ch.kill_timer = 0.3
+	ch._process(0.5)
+	ctx.assert_approx(ch.kill_timer, 0.0, 0.0001, "kill_timer floors at 0")
+	ch.free()
+
+	ctx.suite("VisualFX: HUD / player / enemy contracts")
+	var ui_src := _read("res://scripts/ui.gd")
+	var player_src := _read("res://scripts/player.gd")
+	var enemy_src := _read("res://scripts/enemy.gd")
+	var ch_src := _read("res://scripts/crosshair_draw.gd")
+	ctx.assert_true(ui_src.contains("func hitmarker(kill: bool)"), "ui.gd exposes hitmarker(kill)")
+	ctx.assert_true(ui_src.contains("func hit_flash(dir_angle"), "ui.gd hit_flash takes direction")
+	ctx.assert_true(ui_src.contains("func _feed_crosshair"), "ui.gd feeds crosshair")
+	ctx.assert_true(ui_src.contains("func _update_heat"), "ui.gd updates heat gauge")
+	ctx.assert_true(ui_src.contains("HEAT_MAX"), "ui.gd defines HEAT_MAX")
+	ctx.assert_true(player_src.contains("hud.hitmarker("), "player.gd calls hud.hitmarker")
+	ctx.assert_true(player_src.contains("hud.hit_flash(dir_angle)"), "player.gd passes hit angle")
+	ctx.assert_true(player_src.contains("_update_landing"), "player landing juice present")
+	ctx.assert_true(player_src.contains("FX.trauma_offset"), "player uses trauma shake")
+	ctx.assert_true(enemy_src.contains("hitmarker(true)"), "enemy.gd fires kill marker")
+	ctx.assert_true(enemy_src.contains("CHARGE_TIME"), "enemy charge telegraph const")
+	ctx.assert_true(enemy_src.contains("_update_telegraph"), "enemy telegraph tick")
+	ctx.assert_true(ch_src.contains("crosshair_gap"), "crosshair uses shared gap fn")
+
+	ctx.suite("VisualFX: world detail wiring")
+	var world_src := _read("res://scripts/world.gd")
+	ctx.assert_true(world_src.contains("spawn_environment_details"), "world detail scatter fn")
+	ctx.assert_true(world_src.contains("ConcavePolygonShape3D"), "world trimesh terrain collider")
+	ctx.assert_true(world_src.contains("_make_noise_material"), "procedural noise materials")
+	ctx.assert_true(world_src.contains("MultiMesh"), "multimesh scatter present")
+	ctx.assert_true(world_src.contains("_lift_player_above_terrain"), "terrain-safe spawn helper")
+
+	ctx.suite("VisualFX: environment + scene wiring")
+	var env_src := _read("res://default_env.tres")
+	ctx.assert_true(env_src.contains("background_mode = 2"), "env uses sky background")
+	ctx.assert_true(env_src.contains("ssao_enabled = true"), "SSAO enabled")
+	ctx.assert_true(env_src.contains("ssr_enabled = true"), "SSR enabled")
+	ctx.assert_true(env_src.contains("adjustment_enabled = true"), "color grading enabled")
+	ctx.assert_true(env_src.contains("volumetric_fog_enabled = true"), "volumetric fog enabled")
+	ctx.assert_true(env_src.contains("aurora"), "sky shader has aurora band")
+	ctx.assert_true(env_src.contains("glow_levels/4 = 1.0"), "glow level 4 boosted")
+	var game_src := _read("res://scenes/game.tscn")
+	ctx.assert_true(game_src.contains("FillLight"), "game.tscn fill light added")
+	ctx.assert_true(game_src.contains("directional_shadow_max_distance"), "shadow distance tuned")
+	ctx.assert_true(game_src.contains("2.5, 20, 2.5"), "game.tscn player spawn above terrain")
+	var main_src := _read("res://scenes/main.tscn")
+	ctx.assert_true(main_src.contains("FillLight"), "main.tscn fill light added")
+	ctx.assert_true(main_src.contains("2.5, 20, 2.5"), "main.tscn player spawn above terrain")
+
+	ctx.suite("VisualFX: .tscn comment-poison invariant")
+	for sc in ["res://scenes/player.tscn", "res://scenes/enemy.tscn", "res://scenes/game.tscn",
+			"res://scenes/main.tscn", "res://scenes/world.tscn", "res://scenes/shrine.tscn"]:
+		var src := _read(sc)
+		var poisoned := false
+		for line in src.split("\n"):
+			if line.begins_with("#"):
+				poisoned = true
+				break
+		ctx.assert_false(poisoned, "%s free of '#' comment lines" % sc.get_file())

@@ -44,6 +44,10 @@ All commands log to `launch.log` + print.
 - **No GUT/GdUnit** — custom runner `tests/run_tests.gd`.
 - **Version:** `project.godot` `config/version` is canonical. Changelog is Keep a Changelog (`docs/CHANGELOG.md`). In-game Patch Notes parse it. See `AGENTS.md` §7.5. `tests/test_game_version.gd` fails on drift.
 
+## Model Routing
+
+`gpt-5.6-luna` owns current task and final integration. For most substantial tasks, use `multi_agent_v1` to delegate a bounded, independent sidecar to `gpt-6-astra` with `reasoning_effort="low"`. Prefer review, exploration, docs, tests, or disjoint code slices. Keep tiny, critical-path, and high-conflict work local. Luna reviews output, resolves conflicts, runs gates, and owns docs/changelog. If tool/model unavailable, continue locally and state fallback. `Caveman ULTRA` is default communication mode; preserve clarity in code, exact errors, safety warnings, and irreversible-action confirmations.
+
 ## Multi-AI Hygiene (You + Another AI)
 
 This repo may have **two AIs editing concurrently** (you + teammate). Rules:
@@ -59,7 +63,7 @@ Get-ChildItem scenes, scripts, project.godot -Recurse -File |
 - **Tests:** `tests/` is safe to expand in parallel — use unique filenames (`test_myfeature.gd`) and register in `run_tests.gd` `SUITES`.
 - **Commit-ish:** No git repo yet (`git status` fails). If you add git, `.gitignore` should include `.godot/`, `launch.log`, `*.tmp`, `user://` saves. Do not `git init` unless asked.
 - **Docs live in `docs/` (lowercase).** Do not create a parallel `DOCS/SUMMARY.md` / `SCRATCHPAD.md` tree — status is `docs/CHANGELOG.md`. Agent rules: `AGENTS.md`.
-- **Communication:** Leave notes in `docs/CHANGELOG.md` (or `AI_NOTES.md` if created) if you change tunables (speeds, costs).
+- **Communication:** Leave notes in `docs/CHANGELOG.md` (or `AI_NOTES.md` if created) if you change tunables (speeds, costs). Use compact handoffs; keep single-writer edits with Luna.
 
 ## Editing Guide
 

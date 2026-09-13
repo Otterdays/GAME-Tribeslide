@@ -100,6 +100,9 @@ func die():
 	var player_node = get_tree().get_first_node_in_group("player")
 	if player_node and player_node.has_method("add_cores"):
 		player_node.add_cores(core_value + randi() % 3)
+	# kill marker on the HUD crosshair
+	if player_node and "hud" in player_node and player_node.hud and player_node.hud.has_method("hitmarker"):
+		player_node.hud.hitmarker(true)
 	# explosion
 	_spawn_explosion()
 	# notify world to respawn later

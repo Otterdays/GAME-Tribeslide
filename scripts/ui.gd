@@ -2,6 +2,9 @@ extends CanvasLayer
 
 # HUD + Redeem Menu — totally code-built so no tscn dependency pain
 
+const FX = preload("res://scripts/fx.gd")
+const HEAT_MAX := 6.0
+
 var health_bar: ProgressBar
 var energy_bar: ProgressBar
 var cores_label: Label
@@ -18,8 +21,13 @@ var player: Node3D
 var ammo_current := 9999
 var ammo_max := 9999
 
-# for hit flash
-var flash_rect: ColorRect
+# 0.6.0 visual overhaul — screen vignette + damage feedback
+var vignette: TextureRect
+var vignette_red := 0.0     # 0..1, decays; driven by hit_flash + low-HP pulse
+var heat_bar: ProgressBar
+var heat_state_label: Label
+var ui_time := 0.0
+var last_cores := 0
 
 func _ready():
 	player = get_tree().get_first_node_in_group("player")
@@ -37,35 +45,88 @@ func _ready():
 	update_ammo(9999, 9999)
 
 func _build_hud():
-	# root container
-	# Health + Energy top left
+	# Vignette — bottom-most full-screen overlay: soft framing + red hurt pulse
+	vignette = TextureRect.new()
+	var vgrad := Gradient.new()
+	vgrad.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	vgrad.colors = PackedColorArray([Color(0,0,0,0), Color(0,0,0,0), Color(0,0,0,0.6)])
+	var vtex := GradientTexture2D.new()
+	vtex.gradient = vgrad
+	vtex.fill = GradientTexture2D.FILL_RADIAL
+	vtex.fill_from = Vector2(0.5, 0.5)
+	vtex.fill_to = Vector2(1.0, 0.5)
+	vtex.width = 256
+	vtex.height = 256
+	vignette.texture = vtex
+	vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vignette.modulate = Color(0.05, 0.08, 0.16, 0.75)
+	add_child(vignette)
+
+	# Health + Energy top left — dark card, cyan accent spine, big HP readout
 	var top_left = VBoxContainer.new()
 	top_left.position = Vector2(18,18)
-	top_left.size = Vector2(290, 90)
+	top_left.size = Vector2(300, 116)
 	top_left.add_theme_constant_override("separation", 6)
 	add_child(top_left)
 
+	var card = Panel.new()
+	card.custom_minimum_size = Vector2(300, 116)
+	var cds = StyleBoxFlat.new()
+	cds.bg_color = Color(0.04, 0.06, 0.10, 0.72)
+	cds.corner_radius_top_left = 8
+	cds.corner_radius_top_right = 8
+	cds.corner_radius_bottom_left = 8
+	cds.corner_radius_bottom_right = 8
+	cds.border_width_left = 3
+	cds.border_width_top = 1
+	cds.border_width_right = 1
+	cds.border_width_bottom = 1
+	cds.border_color = Color(0.1, 0.7, 0.95, 0.75)
+	cds.content_margin_left = 10
+	cds.content_margin_right = 10
+	cds.content_margin_top = 8
+	cds.content_margin_bottom = 8
+	card.add_theme_stylebox_override("panel", cds)
+	top_left.add_child(card)
+
+	var pad = VBoxContainer.new()
+	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("separation", 4)
+	card.add_child(pad)
+
 	var title = Label.new()
-	title.text = "TRIBESLIDE // AETHER FRONTIER"
-	title.add_theme_font_size_override("font_size", 11)
-	title.add_theme_color_override("font_color", Color(0.6,0.7,0.9,0.9))
+	title.text = "◆ TRIBESLIDE // AETHER FRONTIER"
+	title.add_theme_font_size_override("font_size", 10)
+	title.add_theme_color_override("font_color", Color(0.55, 0.75, 1, 0.9))
 	title.add_theme_color_override("font_shadow_color", Color(0,0,0,0.8))
 	title.add_theme_constant_override("shadow_offset_x", 1)
 	title.add_theme_constant_override("shadow_offset_y", 1)
-	top_left.add_child(title)
+	pad.add_child(title)
+
+	var h_label = Label.new()
+	h_label.name = "HLabel"
+	h_label.text = "HP 100 / 100"
+	h_label.add_theme_font_size_override("font_size", 17)
+	h_label.add_theme_color_override("font_color", Color(1,1,1,0.95))
+	h_label.add_theme_color_override("font_shadow_color", Color(0,0,0,0.8))
+	h_label.add_theme_constant_override("shadow_offset_x", 1)
+	h_label.add_theme_constant_override("shadow_offset_y", 1)
+	pad.add_child(h_label)
 
 	health_bar = ProgressBar.new()
 	health_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	health_bar.custom_minimum_size = Vector2(290, 16)
+	health_bar.custom_minimum_size = Vector2(270, 16)
 	health_bar.max_value = 100
 	health_bar.value = 100
 	health_bar.show_percentage = false
 	var hs = StyleBoxFlat.new()
-	hs.bg_color = Color(0.05,0.05,0.08,0.9)
-	hs.corner_radius_top_left = 3
-	hs.corner_radius_top_right = 3
-	hs.corner_radius_bottom_left = 3
-	hs.corner_radius_bottom_right = 3
+	hs.bg_color = Color(0.02,0.03,0.05,0.9)
+	hs.corner_radius_top_left = 4
+	hs.corner_radius_top_right = 4
+	hs.corner_radius_bottom_left = 4
+	hs.corner_radius_bottom_right = 4
 	hs.border_width_left = 1
 	hs.border_width_right = 1
 	hs.border_width_top = 1
@@ -74,45 +135,40 @@ func _build_hud():
 	health_bar.add_theme_stylebox_override("background", hs)
 	var hf = StyleBoxFlat.new()
 	hf.bg_color = Color(1,0.25,0.35)
-	hf.corner_radius_top_left = 3
-	hf.corner_radius_top_right = 3
-	hf.corner_radius_bottom_left = 3
-	hf.corner_radius_bottom_right = 3
+	hf.corner_radius_top_left = 4
+	hf.corner_radius_top_right = 4
+	hf.corner_radius_bottom_left = 4
+	hf.corner_radius_bottom_right = 4
 	health_bar.add_theme_stylebox_override("fill", hf)
-	top_left.add_child(health_bar)
+	pad.add_child(health_bar)
 
-	var h_label = Label.new()
-	h_label.name = "HLabel"
-	h_label.text = "HP 100 / 100"
-	h_label.add_theme_font_size_override("font_size", 9)
-	h_label.add_theme_color_override("font_color", Color(1,1,1,0.9))
-	top_left.add_child(h_label)
-
-	energy_bar = ProgressBar.new()
-	energy_bar.custom_minimum_size = Vector2(290, 10)
-	energy_bar.max_value = 100
-	energy_bar.value = 100
-	energy_bar.show_percentage = false
-	var es = StyleBoxFlat.new()
-	es.bg_color = Color(0.05,0.05,0.08,0.9)
-	es.corner_radius_top_left = 2
-	es.corner_radius_top_right = 2
-	es.corner_radius_bottom_left = 2
-	es.corner_radius_bottom_right = 2
-	energy_bar.add_theme_stylebox_override("background", es)
-	var ef = StyleBoxFlat.new()
-	ef.bg_color = Color(0.2,0.9,1)
-	ef.corner_radius_top_left = 2
-	ef.corner_radius_top_right = 2
-	ef.corner_radius_bottom_left = 2
-	ef.corner_radius_bottom_right = 2
-	energy_bar.add_theme_stylebox_override("fill", ef)
-	top_left.add_child(energy_bar)
 	var e_label = Label.new()
 	e_label.text = "JET ENERGY"
 	e_label.add_theme_font_size_override("font_size", 8)
 	e_label.add_theme_color_override("font_color", Color(0.5,0.9,1,0.8))
-	top_left.add_child(e_label)
+	pad.add_child(e_label)
+
+	energy_bar = ProgressBar.new()
+	energy_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	energy_bar.custom_minimum_size = Vector2(270, 10)
+	energy_bar.max_value = 100
+	energy_bar.value = 100
+	energy_bar.show_percentage = false
+	var es = StyleBoxFlat.new()
+	es.bg_color = Color(0.02,0.03,0.05,0.9)
+	es.corner_radius_top_left = 4
+	es.corner_radius_top_right = 4
+	es.corner_radius_bottom_left = 4
+	es.corner_radius_bottom_right = 4
+	energy_bar.add_theme_stylebox_override("background", es)
+	var ef = StyleBoxFlat.new()
+	ef.bg_color = Color(0.2,0.9,1)
+	ef.corner_radius_top_left = 4
+	ef.corner_radius_top_right = 4
+	ef.corner_radius_bottom_left = 4
+	ef.corner_radius_bottom_right = 4
+	energy_bar.add_theme_stylebox_override("fill", ef)
+	pad.add_child(energy_bar)
 
 	# Cores bottom right
 	var bottom_right = VBoxContainer.new()
@@ -157,32 +213,25 @@ func _build_hud():
 	sl2.add_theme_color_override("font_color", Color(0.6,0.7,0.9,0.6))
 	add_child(sl2)
 
-	# Crosshair
+	# Crosshair — reactive (spread bloom, heat ring, hit/kill marks, damage blips)
 	crosshair = Control.new()
-	crosshair.size = Vector2(24,24)
-	crosshair.position = Vector2(628, 348) # center ~1280x720
+	crosshair.size = Vector2(56, 56)
+	crosshair.position = Vector2(628, 348) # re-centered every frame in _process
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(crosshair)
-	# draw via custom
 	crosshair.set_script(preload("res://scripts/crosshair_draw.gd"))
-	# fallback if fails: manual labels
-	if not crosshair.has_method("queue_redraw"):
-		var cl = Label.new()
-		cl.text = "+"
-		cl.position = Vector2(8,4)
-		crosshair.add_child(cl)
 
-	# Ammo Panel — Borderlands-style bottom-right with neon cyan/accent orange
+	# Ammo Panel — modern card lower-right, now with a live heat meter
 	ammo_panel = Panel.new()
 	ammo_panel.name = "AmmoPanel"
-	ammo_panel.custom_minimum_size = Vector2(160, 42)
+	ammo_panel.custom_minimum_size = Vector2(190, 96)
 	ammo_panel.position = Vector2(1080, 560)
 	var aps = StyleBoxFlat.new()
 	aps.bg_color = Color(0.06, 0.08, 0.14, 0.88)
-	aps.corner_radius_top_left = 6
-	aps.corner_radius_top_right = 6
-	aps.corner_radius_bottom_left = 6
-	aps.corner_radius_bottom_right = 6
+	aps.corner_radius_top_left = 8
+	aps.corner_radius_top_right = 8
+	aps.corner_radius_bottom_left = 8
+	aps.corner_radius_bottom_right = 8
 	aps.border_width_left = 2
 	aps.border_width_right = 2
 	aps.border_width_top = 2
@@ -193,7 +242,8 @@ func _build_hud():
 
 	var ammo_box = VBoxContainer.new()
 	ammo_box.position = Vector2(8, 4)
-	ammo_box.size = Vector2(144, 34)
+	ammo_box.size = Vector2(174, 88)
+	ammo_box.add_theme_constant_override("separation", 3)
 	ammo_panel.add_child(ammo_box)
 
 	var ammo_title = Label.new()
@@ -219,7 +269,7 @@ func _build_hud():
 	ammo_label.text = "9999 / 9999"
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ammo_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ammo_label.add_theme_font_size_override("font_size", 12)
+	ammo_label.add_theme_font_size_override("font_size", 13)
 	ammo_label.add_theme_color_override("font_color", Color(0.2, 0.9, 0.95, 0.95))
 	ammo_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	ammo_label.add_theme_constant_override("shadow_offset_x", 1)
@@ -232,13 +282,36 @@ func _build_hud():
 	ammo_sub.add_theme_color_override("font_color", Color(0.5, 0.8, 0.7, 0.7))
 	ammo_box.add_child(ammo_sub)
 
-	# Hit flash
-	flash_rect = ColorRect.new()
-	flash_rect.color = Color(1,0.2,0.2,0)
-	flash_rect.size = Vector2(1280,720)
-	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(flash_rect)
-	move_child(flash_rect, 0)
+	# Heat meter — the repeater's real resource
+	heat_state_label = Label.new()
+	heat_state_label.text = "INFINITE • READY"
+	heat_state_label.add_theme_font_size_override("font_size", 7)
+	heat_state_label.add_theme_color_override("font_color", Color(0.5, 0.85, 0.75, 0.8))
+	ammo_box.add_child(heat_state_label)
+
+	heat_bar = ProgressBar.new()
+	heat_bar.custom_minimum_size = Vector2(174, 7)
+	heat_bar.max_value = 100
+	heat_bar.value = 0
+	heat_bar.show_percentage = false
+	var hbs = StyleBoxFlat.new()
+	hbs.bg_color = Color(0.02, 0.03, 0.05, 0.9)
+	hbs.corner_radius_top_left = 3
+	hbs.corner_radius_top_right = 3
+	hbs.corner_radius_bottom_left = 3
+	hbs.corner_radius_bottom_right = 3
+	heat_bar.add_theme_stylebox_override("background", hbs)
+	var hbf = StyleBoxFlat.new()
+	hbf.bg_color = Color(0.2, 0.9, 1)
+	hbf.corner_radius_top_left = 3
+	hbf.corner_radius_top_right = 3
+	hbf.corner_radius_bottom_left = 3
+	hbf.corner_radius_bottom_right = 3
+	heat_bar.add_theme_stylebox_override("fill", hbf)
+	ammo_box.add_child(heat_bar)
+
+	# keep the vignette as the bottom-most overlay
+	if vignette: move_child(vignette, 0)
 
 	# Msg label center top
 	msg_label = Label.new()
@@ -531,6 +604,7 @@ func _refresh_redeem():
 					btn.text = "MAXED" if maxed else ("EVOLVE" if afford else "NEED %d" % GameState.perk_cost(pid))
 
 func _process(delta):
+	ui_time += delta
 	var vp_size = get_viewport().get_visible_rect().size
 	# keep panels responsive? adjust positions if needed
 	if cores_label:
@@ -539,12 +613,12 @@ func _process(delta):
 			br.position = Vector2(vp_size.x - 198, vp_size.y - 58)
 	if speed_label:
 		speed_label.position = Vector2(vp_size.x*0.5 - 140, vp_size.y - 62)
-		# Also find its subtitle
-		var sub = speed_label.get_parent().find_child("Label", false, false)
+	if msg_label:
+		msg_label.position = Vector2(vp_size.x*0.5 - 240, msg_label.position.y)
 	# update live data
 	if player:
 		var flat = Vector3(player.velocity.x,0,player.velocity.z).length()
-		# Tribes KPH = speed * 3.6 (?) use m/s *3.6 = KPH, but make it juicy *3.2? Use 5.2 for hype
+		# Tribes KPH = speed * 3.6 (?) use m/s *3.6 = KPH, but make it juicy *3.2? Use 5.8 for hype
 		var kph = int(flat * 5.8)
 		speed_label.text = "%d KPH" % kph
 		if flat > 32:
@@ -556,14 +630,24 @@ func _process(delta):
 		energy_bar.value = player.energy
 		# health lerp
 		health_bar.value = lerp(health_bar.value, player.health, 8*delta)
-		# center crosshair
-		if crosshair:
-			crosshair.position = vp_size*0.5 - crosshair.size*0.5
-		if flash_rect:
-			flash_rect.size = vp_size
+		_update_heat(player)
+		_feed_crosshair(player)
+		# low HP heartbeat on the vignette
+		var max_hp: float = max(1.0, float(GameState.get_max_health()))
+		var low: float = clampf(1.0 - player.health / (max_hp * 0.35), 0.0, 1.0)
+		var pulse: float = 0.5 + 0.5 * sin(ui_time * 5.5)
+		vignette_red = maxf(vignette_red - delta * 2.4, low * 0.45 * pulse)
+	else:
+		vignette_red = maxf(vignette_red - delta * 2.4, 0.0)
+	if vignette:
+		var vcol: Color = Color(0.05, 0.08, 0.16, 0.75).lerp(Color(1, 0.22, 0.28, 1.0), clampf(vignette_red, 0.0, 1.0))
+		vignette.modulate = vcol
+	# center crosshair
+	if crosshair:
+		crosshair.position = vp_size*0.5 - crosshair.size*0.5
 	# Ammo panel responsive position
 	if ammo_panel:
-		ammo_panel.position = Vector2(vp_size.x - 175, vp_size.y - 75)
+		ammo_panel.position = Vector2(vp_size.x - 212, vp_size.y - 118)
 	# recenter redeem
 	if redeem_panel:
 		redeem_panel.position = vp_size*0.5 - redeem_panel.size*0.5
@@ -598,21 +682,40 @@ func update_energy(v):
 func update_cores():
 	if cores_label:
 		cores_label.text = "⬡ %d CORES  •  LVL %d" % [GameState.cores, GameState.level]
+		# punch animation whenever the count actually changes
+		if GameState.cores != last_cores:
+			last_cores = GameState.cores
+			cores_label.pivot_offset = cores_label.size * 0.5
+			cores_label.scale = Vector2(1.22, 1.22)
+			var tw = create_tween()
+			tw.tween_property(cores_label, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_refresh_redeem()
 
-func hit_flash():
-	if not flash_rect: return
-	flash_rect.color = Color(1,0.15,0.15,0.38)
-	var tw = create_tween()
-	tw.tween_property(flash_rect, "color", Color(1,0.15,0.15,0), 0.28)
+func hit_flash(dir_angle := -999.0):
+	# red vignette spike + optional directional blip on the crosshair rim
+	vignette_red = maxf(vignette_red, 1.0)
+	if dir_angle > -900.0 and crosshair:
+		crosshair.dmg_angle = dir_angle
+		crosshair.dmg_timer = 1.0
+
+func hitmarker(kill: bool):
+	# called by player.gd on hit / enemy.gd on kill
+	if not crosshair: return
+	crosshair.hit_timer = maxf(crosshair.hit_timer, 0.18)
+	if kill:
+		crosshair.kill_timer = 0.35
 
 func show_msg(txt, col=Color(1,1,1)):
 	if not msg_label: return
 	msg_label.text = txt
 	msg_label.add_theme_color_override("font_color", col)
 	msg_label.modulate.a = 1
+	# slide up quickly, hold, then fade
+	var base_y := msg_label.position.y
+	msg_label.position.y = base_y + 7
 	var tw = create_tween()
-	tw.tween_interval(1.4)
+	tw.tween_property(msg_label, "position:y", base_y, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(1.2)
 	tw.tween_property(msg_label, "modulate:a", 0, 0.6)
 
 func toggle_redeem():
@@ -624,6 +727,13 @@ func toggle_redeem():
 	if is_open:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		_refresh_redeem()
+		# pop-in animation
+		redeem_panel.pivot_offset = redeem_panel.size * 0.5
+		redeem_panel.modulate = Color(1, 1, 1, 0)
+		redeem_panel.scale = Vector2(0.96, 0.96)
+		var tw = create_tween().set_parallel(true)
+		tw.tween_property(redeem_panel, "modulate:a", 1.0, 0.16)
+		tw.tween_property(redeem_panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	else:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
@@ -632,7 +742,15 @@ func is_redeem_open():
 
 func show_death():
 	var d = get_node_or_null("DeathPanel")
-	if d: d.visible = true
+	if not d: return
+	d.visible = true
+	# slam-in animation
+	d.pivot_offset = d.size * 0.5
+	d.modulate = Color(1, 1, 1, 0)
+	d.scale = Vector2(0.94, 0.94)
+	var tw = create_tween().set_parallel(true)
+	tw.tween_property(d, "modulate:a", 1.0, 0.25)
+	tw.tween_property(d, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func hide_death():
 	var d = get_node_or_null("DeathPanel")
@@ -643,3 +761,38 @@ func update_ammo(current: int, max_ammo: int):
 	ammo_max = max_ammo
 	if ammo_label:
 		ammo_label.text = "%d / %d" % [current, max_ammo]
+
+## Heat meter + weapon state text (called every frame from _process).
+func _update_heat(p) -> void:
+	if not heat_bar: return
+	var heat_ratio: float = clampf(p.heat / HEAT_MAX, 0.0, 1.0)
+	heat_bar.value = heat_ratio * 100.0
+	var f := heat_bar.get_theme_stylebox("fill")
+	if f is StyleBoxFlat:
+		f.bg_color = FX.heat_color(p.heat, HEAT_MAX).lerp(Color(0.2, 0.9, 1.0), 1.0 - heat_ratio)
+	if heat_state_label:
+		if heat_ratio > 0.85:
+			heat_state_label.text = "VENTING — SLOW FIRE"
+			heat_state_label.add_theme_color_override("font_color", Color(1, 0.3, 0.25, 0.95))
+		elif heat_ratio > 0.45:
+			heat_state_label.text = "HEAT RISING"
+			heat_state_label.add_theme_color_override("font_color", Color(1, 0.7, 0.3, 0.9))
+		else:
+			heat_state_label.text = "INFINITE • READY"
+			heat_state_label.add_theme_color_override("font_color", Color(0.5, 0.85, 0.75, 0.8))
+
+## Feed the reactive crosshair (spread bloom / heat ring / lock-on / aim).
+func _feed_crosshair(p) -> void:
+	if not crosshair: return
+	var flat := Vector3(p.velocity.x, 0, p.velocity.z).length()
+	var cur_spread: float = (p.spread + p.heat * 0.004 + flat * 0.00018) * lerp(1.0, 0.4, p.aim_blend)
+	crosshair.spread_ratio = clampf(cur_spread / 0.03, 0.0, 1.0)
+	crosshair.heat_ratio = clampf(p.heat / HEAT_MAX, 0.0, 1.0)
+	crosshair.aim_blend = p.aim_blend
+	var locked := false
+	var ray = p.get_node_or_null("Head/Camera3D/RayCast3D")
+	if ray and ray.is_colliding():
+		var c = ray.get_collider()
+		if c and (c.is_in_group("enemy") or c.has_method("take_damage")):
+			locked = true
+	crosshair.locked = locked

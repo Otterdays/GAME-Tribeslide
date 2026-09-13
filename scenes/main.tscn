@@ -16,13 +16,25 @@ environment = ExtResource("4_env")
 transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 0, 18, 0)
 light_color = Color(0.95, 0.92, 0.85, 1)
 light_energy = 1.35
+light_angular_distance = 0.6
+light_volumetric_fog_energy = 1.6
 shadow_enabled = true
 directional_shadow_mode = 2
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 420.0
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.9961947, 0.047468286, -0.07309484, 0, 0.83867085, 0.5446386, 0.08715557, 0.54256606, -0.8354795, 0, 14, 0)
+light_color = Color(0.45, 0.62, 1, 1)
+light_energy = 0.28
+light_specular = 0.5
+light_volumetric_fog_energy = 0.4
+shadow_enabled = false
 
 [node name="World" parent="." instance=ExtResource("2_world")]
 
 [node name="Player" parent="." instance=ExtResource("1_player")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 8, 2.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 20, 2.5)
 
 [node name="UI" type="CanvasLayer" parent="."]
 script = ExtResource("3_ui")

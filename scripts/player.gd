@@ -500,7 +500,18 @@ func take_damage(amount, from=null):
 	health = max(0, health)
 	if hud:
 		hud.update_health(health, GameState.get_max_health())
-		hud.hit_flash()
+		# pass a relative hit angle when we know where it came from (HUD shows a blip)
+		var dir_angle := -999.0
+		if from is Vector3:
+			var to_src: Vector3 = from - cam.global_position
+			to_src.y = 0.0
+			if to_src.length_squared() > 0.01:
+				var fwd := -cam.global_transform.basis.z
+				fwd.y = 0.0
+				var rightv := cam.global_transform.basis.x
+				rightv.y = 0.0
+				dir_angle = atan2(to_src.dot(rightv), to_src.dot(fwd))
+		hud.hit_flash(dir_angle)
 	# directional camera shake instead of the old (leaking) position jitter
 	trauma = min(1.0, trauma + clamp(amount * 0.008, 0.12, 0.5))
 	if health <= 0:

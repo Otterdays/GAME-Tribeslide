@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 dev4 / Forward+ v0.5.5**, GDScript, no plugins. **Main Menu → Single Player, Settings, PATCH NOTES, Pause (ESC)**.
+> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 dev4 / Forward+ v0.5.6**, GDScript, no plugins. **Main Menu → Single Player, Settings, PATCH NOTES, Pause (ESC)**.
 
 ## Quick Start
 
@@ -22,7 +22,7 @@ Godot at `E:\GODOT\Godot_v4.8-dev4_win64*.exe` or `GODOT` env. See `docs/DEVELOP
 
 In-game `ESC` = **Pause** (Resume/Settings/Quit to Menu). `Tab` = Redeem. Pause guards Redeem open and dead.
 
-## Project Layout (0.5.5)
+## Project Layout (0.5.6)
 
 ```
 AGENTS.md           agent playbook (commands, never-rules, version protocol §7.5) — AI read this first
@@ -88,6 +88,6 @@ Runner `tests/run_tests.gd` (no plugins). Add `test_*.gd` with `run(ctx)`. Docs 
 
 ## Multi-AI
 
-Two AIs may edit. `launch.bat` writes `.launch.lock`; `docs/`+`tests/` safe to extend, read `scenes/*.tscn` before overwrite, `Settings`+`GameState` single-writer. Agent source of truth: root `AGENTS.md`. See `DEVELOPMENT.md`.
+Concurrent agents may edit. `gpt-5.6-luna` owns integration; substantial independent work routes to `gpt-6-astra` at low reasoning when available. `launch.bat` writes `.launch.lock`; `docs/`+`tests/` safe to extend, read `scenes/*.tscn` before overwrite, `Settings`+`GameState` single-writer. Agent source of truth: root `AGENTS.md`. See `DEVELOPMENT.md`.
 
 Sliding. ⬡  Art: banner.jpg duplicated to `assets/banner.jpg` for menu bg (1376×768 TextureRect + dim), physics lab, perk matrix in `WEBSITE/`.
