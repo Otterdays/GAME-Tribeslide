@@ -3,6 +3,49 @@ extends CharacterBody3D
 # TRIBESLIDE PLAYER — Tribes-like skiing + jetpack + survival RPG
 
 const FX = preload("res://scripts/fx.gd")
+const Projectile = preload("res://scripts/projectile.gd")
+const WeaponModels = preload("res://scripts/weapon_models.gd")
+const ArmorSpec = preload("res://scripts/armor_spec.gd")
+
+const WEAPONS := [
+	{
+		"id": "repeater",
+		"name": "AETHER REPEATER",
+		"short": "REPEATER",
+		"sub": "RAPID PULSE • CRIT EYE",
+		"fire_rate": 0.085,
+		"damage": 18.0,
+		"spread": 0.008,
+		"heat_cost": 0.18,
+		"accent": Color(0.2, 0.9, 1.0),
+	},
+	{
+		"id": "spinfusor",
+		"name": "AETHER SPINFUSOR",
+		"short": "SPINFUSOR",
+		"sub": "ENERGY DISC • SPLASH + IMPULSE",
+		"fire_rate": 0.85,
+		"damage": 48.0,
+		"splash_damage": 28.0,
+		"splash_radius": 5.5,
+		"proj_speed": 68.0,
+		"inheritance": 0.35,
+		"spread": 0.002,
+		"heat_cost": 1.65,
+		"accent": Color(0.25, 1.0, 0.72),
+	},
+	{
+		"id": "railgun",
+		"name": "VOLT LANCE",
+		"short": "LANCE",
+		"sub": "PIERCING RAIL • SHREDS SHIELDS",
+		"fire_rate": 1.05,
+		"damage": 52.0,
+		"spread": 0.001,
+		"heat_cost": 2.2,
+		"accent": Color(1.0, 0.86, 0.28),
+	},
+]
 
 @onready var head: Node3D = $Head
 @onready var cam: Camera3D = $Head/Camera3D
@@ -23,6 +66,12 @@ const FX = preload("res://scripts/fx.gd")
 
 # Stats
 var health: float = 100.0
+var armor_spec: Dictionary = ArmorSpec.baseline()
+var armor: float = 60.0
+var armor_max: float = 60.0
+var armor_delay_timer: float = 0.0
+var armor_recharging: bool = false
+var overdrive_timer: float = 0.0
 var energy: float = 100.0
 var cores_local: int = 0
 var is_dead := false
@@ -76,16 +125,106 @@ var jet_blend := 0.0
 var look_sway := Vector2.ZERO
 var carve_fx_timer := 0.0
 var was_jetting := false
+var slipstream_chain := 0
+var slipstream_timer := 0.0
 var kill_streak := 0
 var kill_streak_timer := 0.0
 
-# Shooting — INFINITE LASER RIFLE (Aether Repeater)
+# Shooting — 3-weapon Aether Arsenal (Repeater / Spinfusor / Volt Lance)
+var weapon_index := 0
+var weapon_swap_blend := 0.0
+var is_overheated := false
 var fire_rate := 0.085
 var damage_base := 18.0
 var spread := 0.008
 var recoil := 0.0
 var can_shoot := true
 var heat := 0.0
+
+# Independent 3D models per weapon (FP + TP)
+var _repeater_fp_nodes: Array[Node3D] = []
+var _repeater_tp_nodes: Array[Node3D] = []
+var _spinfusor_fp: Dictionary = {}
+var _spinfusor_tp: Dictionary = {}
+var _railgun_fp: Dictionary = {}
+var _railgun_tp: Dictionary = {}
+var _disc_reload_blend := 1.0
+
+func get_weapon_info() -> Dictionary:
+	return WEAPONS[clampi(weapon_index, 0, WEAPONS.size() - 1)]
+
+func get_weapon_id() -> String:
+	return str(get_weapon_info()["id"])
+
+func _init_weapon_models() -> void:
+	_repeater_fp_nodes.clear()
+	if gun_model:
+		for child in gun_model.get_children():
+			if child is MeshInstance3D:
+				_repeater_fp_nodes.append(child)
+		_spinfusor_fp = WeaponModels.build_spinfusor(false)
+		gun_model.add_child(_spinfusor_fp["root"])
+		_railgun_fp = WeaponModels.build_railgun(false)
+		gun_model.add_child(_railgun_fp["root"])
+	_repeater_tp_nodes.clear()
+	if third_person_weapon:
+		for child in third_person_weapon.get_children():
+			if child is MeshInstance3D:
+				_repeater_tp_nodes.append(child)
+		_spinfusor_tp = WeaponModels.build_spinfusor(true)
+		third_person_weapon.add_child(_spinfusor_tp["root"])
+		_railgun_tp = WeaponModels.build_railgun(true)
+		third_person_weapon.add_child(_railgun_tp["root"])
+	_apply_active_weapon_model()
+
+func _apply_active_weapon_model() -> void:
+	var wid := get_weapon_id()
+	var is_rep := wid == "repeater"
+	var is_spin := wid == "spinfusor"
+	var is_rail := wid == "railgun"
+	for n in _repeater_fp_nodes:
+		if is_instance_valid(n):
+			n.visible = is_rep
+	for n in _repeater_tp_nodes:
+		if is_instance_valid(n):
+			n.visible = is_rep
+	if _spinfusor_fp.has("root") and is_instance_valid(_spinfusor_fp["root"]):
+		(_spinfusor_fp["root"] as Node3D).visible = is_spin
+	if _spinfusor_tp.has("root") and is_instance_valid(_spinfusor_tp["root"]):
+		(_spinfusor_tp["root"] as Node3D).visible = is_spin
+	if _railgun_fp.has("root") and is_instance_valid(_railgun_fp["root"]):
+		(_railgun_fp["root"] as Node3D).visible = is_rail
+	if _railgun_tp.has("root") and is_instance_valid(_railgun_tp["root"]):
+		(_railgun_tp["root"] as Node3D).visible = is_rail
+	if muzzle:
+		if is_spin:
+			muzzle.position = Vector3(0.0, -0.036, -0.62)
+		elif is_rail:
+			muzzle.position = Vector3(0.0, -0.043, -0.84)
+		else:
+			muzzle.position = Vector3(0.0, -0.045, -0.57)
+	if third_person_muzzle:
+		if is_spin:
+			third_person_muzzle.position = Vector3(0.0, -0.02, -0.84)
+		elif is_rail:
+			third_person_muzzle.position = Vector3(0.0, -0.02, -1.08)
+		else:
+			third_person_muzzle.position = Vector3(0.0, -0.02, -0.72)
+
+func switch_weapon(idx: int) -> void:
+	var target_idx := posmod(idx, WEAPONS.size())
+	if target_idx == weapon_index:
+		return
+	weapon_index = target_idx
+	var info := get_weapon_info()
+	fire_rate = float(info["fire_rate"])
+	damage_base = float(info["damage"])
+	spread = float(info["spread"])
+	weapon_swap_blend = 1.0
+	_apply_active_weapon_model()
+	FX.play_sfx(self, "swap", 0.95 + float(weapon_index) * 0.12, -8.0)
+	if hud and hud.has_method("update_weapon"):
+		hud.update_weapon(info, weapon_index)
 
 # Ammo tracking (infinite — shows count for UI effect)
 var ammo_current := 9999
@@ -130,6 +269,7 @@ func _ready():
 	# ensure ray enabled
 	ray.enabled = true
 	ray.target_position = Vector3(0,0,-200)
+	_init_weapon_models()
 
 func _on_perk(id):
 	if id == "vitality":
@@ -214,6 +354,19 @@ func _input(event):
 		look_sway.y = clampf(look_sway.y + event.relative.y * 0.00045, -0.035, 0.035)
 	if event.is_action_pressed("shoot"):
 		_try_shoot()
+	if event is InputEventKey and event.pressed and not event.echo:
+		if not get_tree().paused and not (hud and hud.is_redeem_open()):
+			match event.physical_keycode:
+				KEY_1: switch_weapon(0)
+				KEY_2: switch_weapon(1)
+				KEY_3: switch_weapon(2)
+				KEY_Q: switch_weapon(weapon_index + 1)
+	if event is InputEventMouseButton and event.pressed and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		if not get_tree().paused and not (hud and hud.is_redeem_open()):
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				switch_weapon(weapon_index - 1)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				switch_weapon(weapon_index + 1)
 	if event.is_action_pressed("redeem"):
 		if hud:
 			hud.toggle_redeem()
@@ -405,7 +558,22 @@ func _physics_process(delta):
 	move_and_slide()
 	_update_landing(fall_speed)
 
-	# SURVIVAL regen
+	# SURVIVAL regen + rechargeable armor core + overdrive buff decay
+	if overdrive_timer > 0.0:
+		overdrive_timer = maxf(0.0, overdrive_timer - delta)
+	if armor < armor_max:
+		if armor_delay_timer > 0.0:
+			armor_delay_timer = maxf(0.0, armor_delay_timer - delta)
+			armor_recharging = false
+		else:
+			if not armor_recharging:
+				armor_recharging = true
+				FX.play_sfx(self, "pickup", 1.18, -11.0)
+			armor = minf(armor_max, armor + float(armor_spec.get("recharge_rate", 14.0)) * delta)
+			if armor >= armor_max:
+				armor_recharging = false
+	else:
+		armor_recharging = false
 	regen_timer += delta
 	if regen_timer > 0.1:
 		regen_timer = 0
@@ -438,11 +606,15 @@ func _physics_process(delta):
 			var side_dir: Vector3 = transform.basis.x * signf(yaw_vel) - flat_vel.normalized() * 0.5
 			FX.ski_carve_spray(carve_root, global_position, side_dir)
 
-	# kill-streak decay window
+	# kill-streak & slipstream chain decay windows
 	if kill_streak_timer > 0.0:
 		kill_streak_timer = maxf(0.0, kill_streak_timer - delta)
 		if kill_streak_timer <= 0.0:
 			kill_streak = 0
+	if slipstream_timer > 0.0:
+		slipstream_timer = maxf(0.0, slipstream_timer - delta)
+		if slipstream_timer <= 0.0:
+			slipstream_chain = 0
 
 	# turn-rate tracking for camera roll / ski lean (applied in _process)
 	yaw_vel = wrapf(yaw - prev_yaw, -PI, PI) / max(delta, 0.0001)
@@ -453,9 +625,13 @@ func _physics_process(delta):
 		_try_shoot()
 
 func _process(delta):
-	# heat & recoil recovery
+	# heat & recoil recovery (overheated rifles vent twice as fast until cool)
 	recoil = move_toward(recoil, 0, 8 * delta)
-	heat = move_toward(heat, 0, 1.2 * delta)
+	var cool_rate := 2.4 if is_overheated else 1.2
+	heat = move_toward(heat, 0, cool_rate * delta)
+	if is_overheated and heat <= 1.8:
+		is_overheated = false
+	weapon_swap_blend = move_toward(weapon_swap_blend, 0.0, 5.5 * delta)
 	var heat_ratio := heat / 6.0
 	var flat_spd := Vector3(velocity.x, 0, velocity.z).length()
 	var bob_t := Time.get_ticks_msec() * 0.001
@@ -480,25 +656,57 @@ func _process(delta):
 
 	# weapon viewmodel: hip -> ADS blend + bob + mouse look sway + recoil kick
 	look_sway = look_sway.lerp(Vector2.ZERO, clampf(10.0 * delta, 0.0, 1.0))
+	var wid := get_weapon_id()
 	if gun_model:
 		var hip_pos := Vector3(0.42, -0.18, -0.48)
 		var ads_pos := Vector3(0.0, -0.06, -0.34)
+		if wid == "spinfusor":
+			hip_pos = Vector3(0.45, -0.20, -0.44)
+			ads_pos = Vector3(0.0, -0.072, -0.32)
+		elif wid == "railgun":
+			hip_pos = Vector3(0.40, -0.17, -0.42)
+			ads_pos = Vector3(0.0, -0.088, -0.28)
 		var target := hip_pos.lerp(ads_pos, aim_blend)
 		var sway_scale := 1.0 - aim_blend * 0.85
 		target.x += sin(bob_t * 3.1) * 0.002 * sway_scale + sin(bob_t * 9.0) * 0.014 * spd_ratio * sway_scale + look_sway.x * sway_scale
-		target.y += cos(bob_t * 4.2) * 0.002 * sway_scale + abs(cos(bob_t * 9.0)) * 0.016 * spd_ratio * sway_scale - recoil * 0.002 + look_sway.y * sway_scale
+		target.y += cos(bob_t * 4.2) * 0.002 * sway_scale + abs(cos(bob_t * 9.0)) * 0.016 * spd_ratio * sway_scale - recoil * 0.002 + look_sway.y * sway_scale - weapon_swap_blend * 0.16
 		# Most of the impulse travels back along the barrel, with minimal muzzle rise.
-		target.z += recoil * 0.025
+		target.z += recoil * 0.025 + weapon_swap_blend * 0.08
 		gun_model.position = gun_model.position.lerp(target, clamp(16.0 * delta, 0.0, 1.0))
-		gun_model.rotation.x = lerp(gun_model.rotation.x, recoil * 0.004 * (1.0 - aim_blend * 0.5) + look_sway.y * 0.65 * sway_scale, clampf(18.0 * delta, 0.0, 1.0))
+		gun_model.rotation.x = lerp(gun_model.rotation.x, recoil * 0.004 * (1.0 - aim_blend * 0.5) + look_sway.y * 0.65 * sway_scale - weapon_swap_blend * 0.42, clampf(18.0 * delta, 0.0, 1.0))
 		gun_model.rotation.z = lerp(gun_model.rotation.z, (-yaw_vel * 0.018 + look_sway.x * 1.4) * (1.0 - aim_blend), 9.0 * delta)
 
-	# heat vents glow shifts cyan -> orange -> red and brightens with heat
+	# Active weapon live animations & heat-vent glow
+	var accent: Color = get_weapon_info()["accent"]
+	var heat_col: Color = accent.lerp(FX.heat_color(heat, 6.0), clampf(heat_ratio * 1.1, 0.0, 1.0))
+	var heat_energy: float = 0.8 + heat_ratio * 4.2 + (1.2 if is_overheated else 0.0)
 	if heat_vents and heat_vents.material_override:
 		var hmat := heat_vents.material_override as StandardMaterial3D
 		if hmat:
-			hmat.emission_energy_multiplier = 0.8 + heat_ratio * 4.2
-			hmat.emission = FX.heat_color(heat, 6.0)
+			hmat.emission_energy_multiplier = heat_energy
+			hmat.emission = heat_col
+	_disc_reload_blend = move_toward(_disc_reload_blend, 1.0, 1.6 * delta)
+	for spin_bundle in [_spinfusor_fp, _spinfusor_tp]:
+		if spin_bundle.has("disc") and is_instance_valid(spin_bundle["disc"]):
+			var disc_node := spin_bundle["disc"] as Node3D
+			disc_node.rotation.y += delta * (9.5 + (1.0 - _disc_reload_blend) * 8.0)
+			disc_node.scale = Vector3.ONE * lerpf(0.05, 1.0, clampf(_disc_reload_blend, 0.0, 1.0))
+			disc_node.position.z = lerpf(-0.22, -0.41, clampf(_disc_reload_blend, 0.0, 1.0))
+		if spin_bundle.has("heat_mat"):
+			var smat := spin_bundle["heat_mat"] as StandardMaterial3D
+			if smat:
+				smat.emission_energy_multiplier = heat_energy
+				smat.emission = heat_col
+	for rail_bundle in [_railgun_fp, _railgun_tp]:
+		if rail_bundle.has("core_mat"):
+			var cmat := rail_bundle["core_mat"] as StandardMaterial3D
+			if cmat:
+				cmat.emission_energy_multiplier = 2.4 + sin(bob_t * 6.5) * 0.55 + heat_ratio * 1.8
+		if rail_bundle.has("heat_mat"):
+			var rmat := rail_bundle["heat_mat"] as StandardMaterial3D
+			if rmat:
+				rmat.emission_energy_multiplier = heat_energy
+				rmat.emission = heat_col
 
 	# jet light + body rig pose (lean / air stance / crouch squash — the body is
 	# hidden in first person, so only pose it while the chase camera is active)
@@ -536,34 +744,65 @@ func _update_third_person_camera(delta: float, bob_t: float, spd_ratio: float) -
 	third_person_camera.global_position.y += sin(bob_t * 7.0) * 0.018 * spd_ratio
 
 func _try_shoot():
-	if not can_shoot or is_dead: return
+	if not can_shoot or is_dead or is_overheated: return
 	if hud and hud.is_redeem_open(): return
-	# Infinite laser — no ammo drain; heat builds
+	var info := get_weapon_info()
+	var weapon_id: String = str(info["id"])
+	var accent: Color = info["accent"]
 	var root = get_tree().current_scene
 	var heat_ratio := heat / 6.0
-	# spread increases with heat and speed, tightened while aiming
-	var flat_vel = Vector3(velocity.x,0,velocity.z).length()
-	var cur_spread = (spread + heat*0.004 + flat_vel*0.00018) * lerp(1.0, 0.4, aim_blend)
+	var flat_vel = Vector3(velocity.x, 0, velocity.z).length()
+	var cur_spread = (spread + heat * 0.004 + flat_vel * 0.00018) * lerp(1.0, 0.4, aim_blend)
 	var active_cam: Camera3D = _active_camera()
 	if not active_cam:
 		return
 	can_shoot = false
 	var fire_marker: Marker3D = third_person_muzzle if is_third_person() else muzzle
 	var dir = -active_cam.global_transform.basis.z
-	dir += Vector3(randf_range(-cur_spread,cur_spread), randf_range(-cur_spread,cur_spread), randf_range(-cur_spread,cur_spread))
+	dir += Vector3(randf_range(-cur_spread, cur_spread), randf_range(-cur_spread, cur_spread), randf_range(-cur_spread, cur_spread))
 	dir = dir.normalized()
-	# juice: muzzle flash + ejected energy cell + heat wisp + laser SFX
+	var beam_col: Color = accent.lerp(FX.heat_color(heat, 6.0), clampf(heat_ratio * 0.65, 0.0, 0.65))
 	if fire_marker:
-		FX.muzzle_flash(fire_marker, FX.heat_color(heat, 6.0), 6.0 - heat_ratio * 2.5, 0.9 + heat_ratio * 0.5)
+		var flash_scale := 1.45 if weapon_id != "repeater" else (0.9 + heat_ratio * 0.5)
+		FX.muzzle_flash(fire_marker, beam_col, 6.5 - heat_ratio * 2.0, flash_scale)
 		if root and heat > 3.2:
 			FX.heat_wisp(root, fire_marker.global_position, FX.heat_color(heat, 6.0))
+
+	if weapon_id == "spinfusor":
+		_fire_spinfusor(root, active_cam, fire_marker, dir, info)
+	elif weapon_id == "railgun":
+		_fire_railgun(root, active_cam, fire_marker, dir, info, beam_col)
+	else:
+		_fire_repeater(root, active_cam, fire_marker, dir, heat_ratio, beam_col)
+
+	var heat_cost := float(info["heat_cost"]) * (0.5 if overdrive_timer > 0.0 else 1.0)
+	heat = minf(heat + heat_cost, 6.0)
+	if heat >= 6.0:
+		is_overheated = true
+		FX.play_sfx(self, "overheat", randf_range(0.95, 1.05), -6.0)
+		if root and fire_marker:
+			FX.heat_wisp(root, fire_marker.global_position, Color(1.0, 0.3, 0.15))
+	ammo_current = ammo_max
+	if hud:
+		hud.update_ammo(ammo_current, ammo_max)
+	var cadence := float(info["fire_rate"])
+	var ctw := create_tween()
+	ctw.tween_interval(cadence)
+	ctw.tween_callback(_reset_can_shoot)
+
+func get_combat_damage_mult() -> float:
+	return GameState.get_damage_mult() * (1.4 if overdrive_timer > 0.0 else 1.0)
+
+func _reset_can_shoot() -> void:
+	can_shoot = true
+
+func _fire_repeater(root: Node3D, active_cam: Camera3D, fire_marker: Marker3D, dir: Vector3, heat_ratio: float, beam_col: Color) -> void:
 	FX.play_sfx(self, "laser", 1.0 + heat_ratio * 0.24 + randf_range(-0.04, 0.04), -10.0)
 	var eject_marker: Marker3D = fire_marker if is_third_person() else eject_port
 	if root and eject_marker:
 		FX.vent_shard(root, eject_marker.global_transform,
 			eject_marker.global_transform.basis.x * randf_range(1.4, 2.4) + Vector3(0, 0.8, 0),
 			FX.heat_color(heat, 6.0))
-	# raycast
 	var from = active_cam.global_position
 	var to = from + dir * 400.0
 	var space = get_world_3d().direct_space_state
@@ -584,45 +823,168 @@ func _try_shoot():
 	var hit_pos = to
 	var hit_norm = -dir
 	var hit_enemy := false
+	var was_crit := false
 	if hit:
 		hit_pos = hit.position
 		hit_norm = hit.normal
-		var collider = hit.collider
-		if collider and collider.has_method("take_damage"):
-			var dmg = damage_base * GameState.get_damage_mult()
-			collider.take_damage(dmg, global_position)
-			hit_enemy = true
-			if root:
-				FX.damage_number(root, hit_pos, int(round(dmg)), FX.heat_color(heat, 6.0))
-		elif collider and collider.is_in_group("enemy"):
-			# fallback via parent
-			var p = collider.get_parent()
-			if p and p.has_method("take_damage"):
-				p.take_damage(damage_base*GameState.get_damage_mult(), global_position)
-				hit_enemy = true
-	# juice: tracer beam + impact spray (scorch on world hits)
+		var res := _damage_hit_collider(hit.collider, damage_base * get_combat_damage_mult(), hit_pos, "repeater", root, beam_col)
+		hit_enemy = bool(res["hit"])
+		was_crit = bool(res["crit"])
 	if root:
 		if fire_marker:
-			FX.tracer(root, fire_marker.global_position, hit_pos, FX.heat_color(heat, 6.0), 0.03,
+			FX.tracer(root, fire_marker.global_position, hit_pos, beam_col, 0.03,
 				fire_marker if not is_third_person() else null)
 		if hit:
 			FX.impact(root, hit_pos, hit_norm, hit_enemy)
 	if hud and hit_enemy:
-		hud.hitmarker(false)
+		if was_crit and hud.has_method("crit_hitmarker"):
+			hud.crit_hitmarker()
+		else:
+			hud.hitmarker(false)
 	if hit_enemy:
-		FX.play_sfx(self, "hit", randf_range(0.95, 1.12), -8.0)
+		FX.play_sfx(self, "crit" if was_crit else "hit", randf_range(0.95, 1.12), -8.0)
 	# A shot must not add more recoil than can recover over the 0.085 s cadence.
 	recoil = minf(recoil + 0.6, 0.9)
-	heat += 0.18
-	heat = min(heat, 6.0)
 	recoil_pitch = minf(recoil_pitch + (0.003 + heat_ratio * 0.002) * lerpf(1.0, 0.5, aim_blend), 0.008)
 	trauma = min(1.0, trauma + 0.10 + heat_ratio * 0.05)
-	# Ammo stays at max (infinite laser rifle)
-	ammo_current = ammo_max
-	if hud:
-		hud.update_ammo(ammo_current, ammo_max)
-	# fire rate scales slightly with overcharge? keep fixed
-	get_tree().create_timer(fire_rate).timeout.connect(func(): can_shoot = true)
+
+func _fire_spinfusor(root: Node3D, active_cam: Camera3D, fire_marker: Marker3D, dir: Vector3, info: Dictionary) -> void:
+	_disc_reload_blend = 0.0
+	FX.play_sfx(self, "disc", randf_range(0.94, 1.06), -6.0)
+	if root:
+		var from := active_cam.global_position
+		var space := get_world_3d().direct_space_state
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * 240.0)
+		q.collide_with_areas = false
+		q.collide_with_bodies = true
+		q.collision_mask = 0b101
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		var aim_pt: Vector3 = hit.position if hit else (from + dir * 240.0)
+		var spawn_pos: Vector3 = fire_marker.global_position if fire_marker else (from + dir * 0.9)
+		var launch_dir: Vector3 = (aim_pt - spawn_pos).normalized()
+		var proj := Projectile.new()
+		root.add_child(proj)
+		var mult := get_combat_damage_mult()
+		var proj_vel: Vector3 = launch_dir * float(info["proj_speed"]) + velocity * float(info["inheritance"])
+		proj.setup("spinfusor", spawn_pos, proj_vel, float(info["damage"]) * mult, info["accent"], self,
+			float(info["splash_damage"]) * mult, float(info["splash_radius"]))
+	recoil = minf(recoil + 1.25, 1.45)
+	recoil_pitch = minf(recoil_pitch + 0.014 * lerpf(1.0, 0.55, aim_blend), 0.022)
+	trauma = minf(1.0, trauma + 0.24)
+
+func _fire_railgun(root: Node3D, active_cam: Camera3D, fire_marker: Marker3D, dir: Vector3, info: Dictionary, beam_col: Color) -> void:
+	FX.play_sfx(self, "rail", randf_range(0.96, 1.04), -5.0)
+	var from := active_cam.global_position
+	var to := from + dir * 480.0
+	var space := get_world_3d().direct_space_state
+	var exclude: Array[RID] = [get_rid()]
+	var end_pos := to
+	var hit_any_enemy := false
+	var any_crit := false
+	var mult := get_combat_damage_mult()
+	# Pierces up to 2 enemies; stops immediately on world geometry
+	for _step in 3:
+		var q := PhysicsRayQueryParameters3D.create(from, to)
+		q.collide_with_areas = false
+		q.collide_with_bodies = true
+		q.collision_mask = 0b101
+		q.exclude = exclude
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			break
+		end_pos = hit.position
+		var res := _damage_hit_collider(hit.collider, float(info["damage"]) * mult, hit.position, "railgun", root, beam_col)
+		if root:
+			FX.impact(root, hit.position, hit.normal, bool(res["hit"]))
+		if bool(res["hit"]):
+			hit_any_enemy = true
+			if bool(res["crit"]):
+				any_crit = true
+			if hit.collider is CollisionObject3D:
+				exclude.append((hit.collider as CollisionObject3D).get_rid())
+			from = hit.position + dir * 0.2
+		else:
+			break
+	if root and fire_marker:
+		FX.rail_beam(root, fire_marker.global_position, end_pos, info["accent"],
+			fire_marker if not is_third_person() else null)
+	if hud and hit_any_enemy:
+		if any_crit and hud.has_method("crit_hitmarker"):
+			hud.crit_hitmarker()
+		else:
+			hud.hitmarker(false)
+	if hit_any_enemy:
+		FX.play_sfx(self, "crit" if any_crit else "hit", randf_range(1.05, 1.2), -6.0)
+	recoil = minf(recoil + 1.35, 1.5)
+	recoil_pitch = minf(recoil_pitch + 0.018 * lerpf(1.0, 0.5, aim_blend), 0.026)
+	trauma = minf(1.0, trauma + 0.28)
+
+func _damage_hit_collider(collider: Object, dmg: float, hit_pos: Vector3, weapon_id: String, root: Node3D, col: Color) -> Dictionary:
+	var target: Node = null
+	if collider is Node:
+		var cn := collider as Node
+		if cn.has_method("take_weapon_damage") or cn.has_method("take_damage"):
+			target = cn
+		elif cn.is_in_group("enemy") and cn.get_parent() and cn.get_parent().has_method("take_damage"):
+			target = cn.get_parent()
+	if target == null:
+		return {"hit": false, "crit": false}
+	if target.has_method("take_weapon_damage"):
+		var res: Dictionary = target.take_weapon_damage(dmg, global_position, hit_pos, weapon_id)
+		var dealt: int = int(round(float(res.get("damage", dmg))))
+		var is_crit: bool = bool(res.get("crit", false))
+		if root:
+			if is_crit:
+				FX.crit_number(root, hit_pos, dealt)
+			else:
+				FX.damage_number(root, hit_pos, dealt, col)
+		return {"hit": true, "crit": is_crit}
+	target.take_damage(dmg, global_position)
+	if root:
+		FX.damage_number(root, hit_pos, int(round(dmg)), col)
+	return {"hit": true, "crit": false}
+
+## Tribes Blue Plate Special reward for direct mid-air / long-range Spinfusor hits (0.10.0).
+func on_blue_plate_hit(_hit_pos := Vector3.ZERO) -> void:
+	add_cores(1)
+	if hud and hud.has_method("show_style_callout"):
+		hud.show_style_callout("BLUE PLATE SPECIAL!", "+1 BONUS CORE", Color(0.25, 1.0, 0.78))
+
+## Supersonic Slipstream Boost Gate impulse + chain bonus (0.12.0).
+func apply_slipstream_boost(gate_dir: Vector3, gate_pos: Vector3, boost_speed := 26.0, energy_restore := 45.0) -> void:
+	if is_dead:
+		return
+	var flat_v := Vector3(velocity.x, 0.0, velocity.z)
+	var boost_dir := gate_dir
+	if flat_v.length() > 6.0:
+		# Align with travel direction if passing through either face of the ring
+		boost_dir = flat_v.normalized() if flat_v.dot(gate_dir) >= 0.0 else (-gate_dir)
+	elif -transform.basis.z.dot(gate_dir) < 0.0:
+		boost_dir = -gate_dir
+	boost_dir.y = 0.0
+	boost_dir = boost_dir.normalized() if boost_dir.length_squared() > 0.001 else Vector3.FORWARD
+	velocity += boost_dir * boost_speed + Vector3(0.0, 4.5, 0.0)
+	energy = minf(100.0, energy + energy_restore)
+	trauma = minf(1.0, trauma + 0.22)
+	slipstream_chain = slipstream_chain + 1 if slipstream_timer > 0.0 else 1
+	slipstream_timer = 10.0
+	var root := get_tree().current_scene as Node3D
+	if root:
+		FX.slipstream_pop(root, gate_pos, boost_dir)
+	FX.play_sfx(self, "boost", minf(1.0 + float(slipstream_chain - 1) * 0.09, 1.5), -5.0)
+	var bonus := 0
+	var title := "SLIPSTREAM BOOST!"
+	var sub := "+45% JET ENERGY"
+	var col := Color(0.28, 1.0, 0.88)
+	if slipstream_chain >= 2:
+		bonus = mini(slipstream_chain, 4)
+		title = "SLIPSTREAM ×%d" % slipstream_chain
+		sub = "+%d CORES  •  +45%% ENERGY" % bonus
+		col = Color(1.0, 0.88, 0.32) if slipstream_chain >= 3 else Color(0.35, 1.0, 0.72)
+		add_cores(bonus)
+	if hud and hud.has_method("show_style_callout"):
+		hud.show_style_callout(title, sub, col)
 
 ## Landing impact: camera dip + shake + snow poof (called from _physics_process).
 func _update_landing(fall_speed: float) -> void:
@@ -645,9 +1007,25 @@ func _update_landing(fall_speed: float) -> void:
 
 func take_damage(amount, from=null):
 	if is_dead: return
-	health -= amount
-	health = max(0, health)
+	var remaining: float = float(amount)
+	var is_void: bool = (from is String and from == "VOID")
+	var absorbed := 0.0
+	var armor_broke := false
+	armor_delay_timer = float(armor_spec.get("recharge_delay", 3.6))
+	armor_recharging = false
+	if not is_void and armor > 0.0:
+		absorbed = minf(armor, remaining)
+		armor = maxf(0.0, armor - absorbed)
+		remaining -= absorbed
+		if armor <= 0.0 and absorbed > 0.0:
+			armor_broke = true
+			FX.play_sfx(self, "shield_break", 0.92, -5.0)
+			_trigger_armor_nova()
+	if remaining > 0.0:
+		health = maxf(0.0, health - remaining)
 	if hud:
+		if hud.has_method("update_armor"):
+			hud.update_armor(armor, armor_max, str(armor_spec.get("name", "AEGIS MK-I")), ArmorSpec.rarity_color(str(armor_spec.get("rarity", "common"))))
 		hud.update_health(health, GameState.get_max_health())
 		# pass a relative hit angle when we know where it came from (HUD shows a blip)
 		var dir_angle := -999.0
@@ -662,11 +1040,90 @@ func take_damage(amount, from=null):
 				rightv.y = 0.0
 				dir_angle = atan2(to_src.dot(rightv), to_src.dot(fwd))
 		hud.hit_flash(dir_angle)
-	# directional camera shake instead of the old (leaking) position jitter
-	trauma = min(1.0, trauma + clamp(amount * 0.008, 0.12, 0.5))
-	FX.play_sfx(self, "hurt", randf_range(0.9, 1.08), -6.0)
+	# directional camera shake (softer while armor absorbs the hit)
+	var shake_scale := 0.45 if remaining <= 0.0 else 1.0
+	trauma = min(1.0, trauma + clamp(amount * 0.008, 0.12, 0.5) * shake_scale)
+	if remaining > 0.0 or armor_broke:
+		FX.play_sfx(self, "hurt", randf_range(0.9, 1.08), -6.0)
+	else:
+		FX.play_sfx(self, "hit", randf_range(0.58, 0.72), -8.0)
 	if health <= 0:
 		die()
+
+func _trigger_armor_nova() -> void:
+	var nova_dmg: float = float(armor_spec.get("nova_damage", 0.0))
+	if nova_dmg <= 0.0:
+		return
+	var root := get_tree().current_scene as Node3D
+	var col := ArmorSpec.rarity_color(str(armor_spec.get("rarity", "rare")))
+	if root:
+		FX.plasma_burst(root, global_position + Vector3(0, 1.0, 0), 7.5, col)
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy) and enemy is Node3D:
+			if (enemy as Node3D).global_position.distance_to(global_position) <= 10.0:
+				if enemy.has_method("take_damage"):
+					enemy.take_damage(nova_dmg, global_position)
+
+## Equip a Borderlands-style rechargeable armor core spec (0.13.0).
+func equip_armor(spec: Dictionary) -> void:
+	if spec.is_empty():
+		return
+	armor_spec = spec.duplicate(true)
+	armor_max = float(armor_spec.get("capacity", 60.0))
+	armor = armor_max
+	armor_delay_timer = 0.0
+	armor_recharging = false
+	var col := ArmorSpec.rarity_color(str(armor_spec.get("rarity", "common")))
+	if hud:
+		if hud.has_method("update_armor"):
+			hud.update_armor(armor, armor_max, str(armor_spec.get("name", "AEGIS MK-I")), col)
+		if hud.has_method("show_style_callout"):
+			var sub := "%d CAP • %d/s RECHARGE" % [int(armor_max), int(armor_spec.get("recharge_rate", 14.0))]
+			if float(armor_spec.get("nova_damage", 0.0)) > 0.0:
+				sub += " • EMP NOVA"
+			hud.show_style_callout("ARMOR CORE: %s" % str(armor_spec.get("name", "")), sub, col)
+	FX.play_sfx(self, "upgrade", 1.05, -5.0)
+
+## Applies a combat pickup collected in the field (0.13.0).
+func apply_combat_pickup(kind: String, payload: Dictionary = {}) -> bool:
+	if is_dead:
+		return false
+	match kind:
+		"medkit":
+			var mh := GameState.get_max_health()
+			if health < mh:
+				heal(35.0)
+			else:
+				armor = minf(armor_max, armor + 20.0)
+				energy = minf(100.0, energy + 25.0)
+			FX.play_sfx(self, "heal", randf_range(0.96, 1.08), -6.0)
+			if hud and hud.has_method("show_msg"):
+				hud.show_msg("+35 HP MED-CELL", Color(0.25, 1.0, 0.58))
+			return true
+		"armor_cell":
+			armor = minf(armor_max, armor + 40.0)
+			armor_delay_timer = 0.0
+			energy = minf(100.0, energy + 20.0)
+			if hud and hud.has_method("update_armor"):
+				hud.update_armor(armor, armor_max, str(armor_spec.get("name", "AEGIS MK-I")), ArmorSpec.rarity_color(str(armor_spec.get("rarity", "common"))))
+			FX.play_sfx(self, "pickup", 1.12, -6.0)
+			if hud and hud.has_method("show_msg"):
+				hud.show_msg("+40 ARMOR • RECHARGE BOOST", Color(0.3, 0.88, 1.0))
+			return true
+		"overdrive":
+			overdrive_timer = maxf(overdrive_timer, 8.0)
+			is_overheated = false
+			heat = 0.0
+			energy = minf(100.0, energy + 40.0)
+			FX.play_sfx(self, "boost", 1.15, -5.0)
+			if hud and hud.has_method("show_style_callout"):
+				hud.show_style_callout("OVERDRIVE ENGAGED!", "+40% DAMAGE • 50% LESS HEAT (8s)", Color(1.0, 0.84, 0.25))
+			return true
+		"armor_mod":
+			var next_spec := payload if not payload.is_empty() else ArmorSpec.roll_upgrade(armor_max)
+			equip_armor(next_spec)
+			return true
+	return false
 
 ## Momentum & streak reward hook called by enemy.gd on drone destruction (0.9.0).
 func on_enemy_killed_by_player(_enemy_pos := Vector3.ZERO) -> void:
@@ -730,6 +1187,10 @@ func die():
 func respawn():
 	is_dead = false
 	health = GameState.get_max_health()
+	armor = armor_max
+	armor_delay_timer = 0.0
+	armor_recharging = false
+	overdrive_timer = 0.0
 	energy = 100.0
 	var spawn_y := 16.0
 	var scene = get_tree().current_scene
@@ -743,6 +1204,8 @@ func respawn():
 	land_dip = 0.0
 	trauma = 0.0
 	if hud:
+		if hud.has_method("update_armor"):
+			hud.update_armor(armor, armor_max, str(armor_spec.get("name", "AEGIS MK-I")), ArmorSpec.rarity_color(str(armor_spec.get("rarity", "common"))))
 		hud.update_health(health, GameState.get_max_health())
 		hud.hide_death()
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)

@@ -6,6 +6,10 @@ const FX = preload("res://scripts/fx.gd")
 const HEAT_MAX := 6.0
 
 var health_bar: ProgressBar
+var armor_bar: ProgressBar
+var armor_label: Label
+var armor_accent := Color(0.32, 0.86, 1.0)
+var overdrive_pill: Label
 var energy_bar: ProgressBar
 var cores_label: Label
 var speed_label: Label
@@ -30,7 +34,16 @@ var move_state_label: Label
 var style_box: VBoxContainer
 var style_label: Label
 var style_sub_label: Label
+var compass: Control
+var boss_panel: Panel
+var boss_name_label: Label
+var boss_hp_bar: ProgressBar
+var boss_shield_bar: ProgressBar
 var ammo_style: StyleBoxFlat
+var weapon_title_label: Label
+var weapon_sub_label: Label
+var weapon_slot_labels: Array[Label] = []
+var active_weapon_accent := Color(0.2, 0.9, 1.0)
 var heat_bar: ProgressBar
 var heat_state_label: Label
 var ui_time := 0.0
@@ -50,6 +63,8 @@ func _ready():
 	update_cores()
 	update_energy(100)
 	update_ammo(9999, 9999)
+	if player and player.has_method("get_weapon_info"):
+		update_weapon(player.get_weapon_info(), player.weapon_index)
 
 func _build_hud():
 	# Vignette — bottom-most full-screen overlay: soft framing + red hurt pulse
@@ -78,15 +93,74 @@ func _build_hud():
 	speed_lines.set_script(preload("res://scripts/speed_lines_draw.gd"))
 	add_child(speed_lines)
 
-	# Health + Energy top left — dark card, cyan accent spine, big HP readout
+	# Tactical Frontier Compass — top-center radar tape (0.12.0)
+	compass = Control.new()
+	compass.name = "Compass"
+	compass.size = Vector2(460, 34)
+	compass.position = Vector2(410, 14)
+	compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	compass.set_script(preload("res://scripts/compass_draw.gd"))
+	add_child(compass)
+
+	# Sector Boss Health & Shield Bar — appears below compass when an Overlord is active (0.12.0)
+	boss_panel = Panel.new()
+	boss_panel.name = "BossPanel"
+	boss_panel.visible = false
+	boss_panel.size = Vector2(440, 56)
+	boss_panel.position = Vector2(420, 54)
+	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bps := StyleBoxFlat.new()
+	bps.bg_color = Color(0.08, 0.03, 0.05, 0.84)
+	bps.corner_radius_top_left = 6
+	bps.corner_radius_top_right = 6
+	bps.corner_radius_bottom_left = 6
+	bps.corner_radius_bottom_right = 6
+	bps.border_width_left = 2
+	bps.border_width_right = 2
+	bps.border_width_top = 1
+	bps.border_width_bottom = 2
+	bps.border_color = Color(1.0, 0.35, 0.18, 0.9)
+	boss_panel.add_theme_stylebox_override("panel", bps)
+	add_child(boss_panel)
+	var bv := VBoxContainer.new()
+	bv.position = Vector2(10, 5)
+	bv.size = Vector2(420, 46)
+	bv.add_theme_constant_override("separation", 3)
+	boss_panel.add_child(bv)
+	boss_name_label = Label.new()
+	boss_name_label.text = "★ AETHER OVERLORD"
+	boss_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_name_label.add_theme_font_size_override("font_size", 11)
+	boss_name_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.25))
+	bv.add_child(boss_name_label)
+	boss_shield_bar = ProgressBar.new()
+	boss_shield_bar.custom_minimum_size = Vector2(420, 6)
+	boss_shield_bar.max_value = 110.0
+	boss_shield_bar.value = 110.0
+	boss_shield_bar.show_percentage = false
+	var bsf := StyleBoxFlat.new()
+	bsf.bg_color = Color(0.35, 0.85, 1.0)
+	boss_shield_bar.add_theme_stylebox_override("fill", bsf)
+	bv.add_child(boss_shield_bar)
+	boss_hp_bar = ProgressBar.new()
+	boss_hp_bar.custom_minimum_size = Vector2(420, 12)
+	boss_hp_bar.max_value = 340.0
+	boss_hp_bar.value = 340.0
+	boss_hp_bar.show_percentage = false
+	var bhf := StyleBoxFlat.new()
+	bhf.bg_color = Color(1.0, 0.24, 0.18)
+	boss_hp_bar.add_theme_stylebox_override("fill", bhf)
+	bv.add_child(boss_hp_bar)
+
+	# Armor + Health + Energy top left — dark card, cyan accent spine, big readouts
 	var top_left = VBoxContainer.new()
 	top_left.position = Vector2(18,18)
-	top_left.size = Vector2(300, 116)
+	top_left.size = Vector2(304, 184)
 	top_left.add_theme_constant_override("separation", 6)
 	add_child(top_left)
 
 	var card = Panel.new()
-	card.custom_minimum_size = Vector2(300, 116)
+	card.custom_minimum_size = Vector2(304, 152)
 	var cds = StyleBoxFlat.new()
 	cds.bg_color = Color(0.04, 0.06, 0.10, 0.72)
 	cds.corner_radius_top_left = 8
@@ -107,7 +181,7 @@ func _build_hud():
 
 	var pad = VBoxContainer.new()
 	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	pad.add_theme_constant_override("separation", 4)
+	pad.add_theme_constant_override("separation", 3)
 	card.add_child(pad)
 
 	var title = Label.new()
@@ -118,6 +192,44 @@ func _build_hud():
 	title.add_theme_constant_override("shadow_offset_x", 1)
 	title.add_theme_constant_override("shadow_offset_y", 1)
 	pad.add_child(title)
+
+	armor_label = Label.new()
+	armor_label.name = "ArmorLabel"
+	armor_label.text = "ARMOR 60 / 60  •  AEGIS MK-I"
+	armor_label.add_theme_font_size_override("font_size", 11)
+	armor_label.add_theme_color_override("font_color", Color(0.42, 0.92, 1.0, 0.95))
+	armor_label.add_theme_color_override("font_shadow_color", Color(0,0,0,0.85))
+	armor_label.add_theme_constant_override("shadow_offset_x", 1)
+	armor_label.add_theme_constant_override("shadow_offset_y", 1)
+	pad.add_child(armor_label)
+
+	armor_bar = ProgressBar.new()
+	armor_bar.name = "ArmorBar"
+	armor_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	armor_bar.custom_minimum_size = Vector2(276, 12)
+	armor_bar.max_value = 60
+	armor_bar.value = 60
+	armor_bar.show_percentage = false
+	var abs_bg = StyleBoxFlat.new()
+	abs_bg.bg_color = Color(0.02, 0.03, 0.06, 0.9)
+	abs_bg.corner_radius_top_left = 4
+	abs_bg.corner_radius_top_right = 4
+	abs_bg.corner_radius_bottom_left = 4
+	abs_bg.corner_radius_bottom_right = 4
+	abs_bg.border_width_left = 1
+	abs_bg.border_width_right = 1
+	abs_bg.border_width_top = 1
+	abs_bg.border_width_bottom = 1
+	abs_bg.border_color = Color(0.2, 0.42, 0.58, 0.85)
+	armor_bar.add_theme_stylebox_override("background", abs_bg)
+	var abs_fill = StyleBoxFlat.new()
+	abs_fill.bg_color = Color(0.32, 0.86, 1.0)
+	abs_fill.corner_radius_top_left = 4
+	abs_fill.corner_radius_top_right = 4
+	abs_fill.corner_radius_bottom_left = 4
+	abs_fill.corner_radius_bottom_right = 4
+	armor_bar.add_theme_stylebox_override("fill", abs_fill)
+	pad.add_child(armor_bar)
 
 	var h_label = Label.new()
 	h_label.name = "HLabel"
@@ -183,6 +295,17 @@ func _build_hud():
 	ef.corner_radius_bottom_right = 4
 	energy_bar.add_theme_stylebox_override("fill", ef)
 	pad.add_child(energy_bar)
+
+	overdrive_pill = Label.new()
+	overdrive_pill.name = "OverdrivePill"
+	overdrive_pill.text = ""
+	overdrive_pill.visible = false
+	overdrive_pill.add_theme_font_size_override("font_size", 11)
+	overdrive_pill.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25, 0.98))
+	overdrive_pill.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	overdrive_pill.add_theme_constant_override("shadow_offset_x", 1)
+	overdrive_pill.add_theme_constant_override("shadow_offset_y", 1)
+	top_left.add_child(overdrive_pill)
 
 	# Cores bottom right
 	var bottom_right = VBoxContainer.new()
@@ -262,11 +385,11 @@ func _build_hud():
 	add_child(crosshair)
 	crosshair.set_script(preload("res://scripts/crosshair_draw.gd"))
 
-	# Ammo Panel — modern card lower-right, now with a live heat meter
+	# Ammo Panel — modern card lower-right, weapon selector strip + live heat meter
 	ammo_panel = Panel.new()
 	ammo_panel.name = "AmmoPanel"
-	ammo_panel.custom_minimum_size = Vector2(190, 96)
-	ammo_panel.position = Vector2(1080, 560)
+	ammo_panel.custom_minimum_size = Vector2(216, 114)
+	ammo_panel.position = Vector2(1048, 542)
 	var aps = StyleBoxFlat.new()
 	aps.bg_color = Color(0.06, 0.08, 0.14, 0.88)
 	aps.corner_radius_top_left = 8
@@ -283,19 +406,35 @@ func _build_hud():
 	add_child(ammo_panel)
 
 	var ammo_box = VBoxContainer.new()
-	ammo_box.position = Vector2(8, 4)
-	ammo_box.size = Vector2(174, 88)
+	ammo_box.position = Vector2(9, 5)
+	ammo_box.size = Vector2(198, 104)
 	ammo_box.add_theme_constant_override("separation", 3)
 	ammo_panel.add_child(ammo_box)
 
-	var ammo_title = Label.new()
-	ammo_title.text = "AETHER REPEATER"
-	ammo_title.add_theme_font_size_override("font_size", 10)
-	ammo_title.add_theme_color_override("font_color", Color(0.95, 0.55, 0.15, 0.95))
-	ammo_title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	ammo_title.add_theme_constant_override("shadow_offset_x", 1)
-	ammo_title.add_theme_constant_override("shadow_offset_y", 1)
-	ammo_box.add_child(ammo_title)
+	var slot_row = HBoxContainer.new()
+	slot_row.name = "WeaponSlots"
+	slot_row.add_theme_constant_override("separation", 6)
+	ammo_box.add_child(slot_row)
+	weapon_slot_labels.clear()
+	for s_txt in ["[1] RPT", "[2] DISC", "[3] LANCE"]:
+		var slab = Label.new()
+		slab.text = s_txt
+		slab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		slab.add_theme_font_size_override("font_size", 8)
+		slab.add_theme_color_override("font_color", Color(0.55, 0.65, 0.78, 0.55))
+		slot_row.add_child(slab)
+		weapon_slot_labels.append(slab)
+
+	weapon_title_label = Label.new()
+	weapon_title_label.name = "WeaponTitle"
+	weapon_title_label.text = "AETHER REPEATER"
+	weapon_title_label.add_theme_font_size_override("font_size", 11)
+	weapon_title_label.add_theme_color_override("font_color", Color(0.2, 0.9, 1.0, 0.98))
+	weapon_title_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	weapon_title_label.add_theme_constant_override("shadow_offset_x", 1)
+	weapon_title_label.add_theme_constant_override("shadow_offset_y", 1)
+	ammo_box.add_child(weapon_title_label)
 
 	var ammo_row = HBoxContainer.new()
 	ammo_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -317,14 +456,14 @@ func _build_hud():
 	ammo_label.add_theme_constant_override("shadow_offset_x", 1)
 	ammo_row.add_child(ammo_label)
 
-	# Sub-label: "INFINITE LASER"
-	var ammo_sub = Label.new()
-	ammo_sub.text = "INFINITE LASER  •  NO RELOAD"
-	ammo_sub.add_theme_font_size_override("font_size", 7)
-	ammo_sub.add_theme_color_override("font_color", Color(0.5, 0.8, 0.7, 0.7))
-	ammo_box.add_child(ammo_sub)
+	weapon_sub_label = Label.new()
+	weapon_sub_label.name = "WeaponSub"
+	weapon_sub_label.text = "RAPID PULSE • CRIT EYE  [Q/1-3]"
+	weapon_sub_label.add_theme_font_size_override("font_size", 7)
+	weapon_sub_label.add_theme_color_override("font_color", Color(0.5, 0.8, 0.7, 0.78))
+	ammo_box.add_child(weapon_sub_label)
 
-	# Heat meter — the repeater's real resource
+	# Heat meter — the arsenal's shared thermal resource
 	heat_state_label = Label.new()
 	heat_state_label.text = "INFINITE • READY"
 	heat_state_label.add_theme_font_size_override("font_size", 7)
@@ -332,7 +471,7 @@ func _build_hud():
 	ammo_box.add_child(heat_state_label)
 
 	heat_bar = ProgressBar.new()
-	heat_bar.custom_minimum_size = Vector2(174, 7)
+	heat_bar.custom_minimum_size = Vector2(198, 7)
 	heat_bar.max_value = 100
 	heat_bar.value = 0
 	heat_bar.show_percentage = false
@@ -577,6 +716,7 @@ func _try_buy(id):
 	if ok:
 		_refresh_redeem()
 		update_cores()
+		FX.play_sfx(self, "upgrade", 1.0, -5.0)
 		if player:
 			update_health(player.health, GameState.get_max_health())
 	show_msg(GameState.perk_defs[id]["name"] + (" UPGRADED" if ok else " FAILED"), Color(0.4,1,0.7) if ok else Color(1,0.3,0.3))
@@ -689,6 +829,10 @@ func _process(delta):
 		msg_label.position = Vector2(vp_size.x * 0.5 - 240, msg_label.position.y)
 	if style_box:
 		style_box.position = Vector2(vp_size.x * 0.5 - 210, 148)
+	if compass:
+		compass.position = Vector2(vp_size.x * 0.5 - compass.size.x * 0.5, 14)
+	if boss_panel:
+		boss_panel.position = Vector2(vp_size.x * 0.5 - boss_panel.size.x * 0.5, 54)
 	if vignette:
 		vignette.size = vp_size
 	if speed_lines:
@@ -743,10 +887,31 @@ func _process(delta):
 				ef.bg_color = Color(1.0, 0.35, 0.2).lerp(Color(1.0, 0.75, 0.25), ep)
 			else:
 				ef.bg_color = Color(0.2, 0.9, 1.0)
-		# health lerp
+		# armor + health lerp & overdrive buff readout
+		if armor_bar and "armor" in player and "armor_max" in player:
+			armor_bar.max_value = maxf(1.0, float(player.armor_max))
+			armor_bar.value = lerpf(armor_bar.value, float(player.armor), clampf(10.0 * delta, 0.0, 1.0))
+			if armor_label:
+				var sname: String = str(player.armor_spec.get("name", "AEGIS MK-I")) if "armor_spec" in player else "AEGIS MK-I"
+				var tag := " ↻" if ("armor_recharging" in player and player.armor_recharging) else ""
+				armor_label.text = "ARMOR %d / %d  •  %s%s" % [int(ceil(float(player.armor))), int(float(player.armor_max)), sname, tag]
+			var af := armor_bar.get_theme_stylebox("fill")
+			if af is StyleBoxFlat:
+				if "armor_recharging" in player and player.armor_recharging:
+					var ap: float = 0.5 + 0.5 * sin(ui_time * 10.0)
+					af.bg_color = armor_accent.lerp(Color.WHITE, 0.35 * ap)
+				else:
+					af.bg_color = armor_accent
+		if overdrive_pill and "overdrive_timer" in player:
+			var od: float = float(player.overdrive_timer)
+			overdrive_pill.visible = od > 0.05
+			if overdrive_pill.visible:
+				overdrive_pill.text = "⚡ OVERDRIVE  %.1fs  (+40%% DMG)" % od
 		health_bar.value = lerp(health_bar.value, player.health, 8*delta)
 		_update_heat(player)
 		_feed_crosshair(player)
+		_update_compass(player)
+		_update_boss_bar()
 		# low HP heartbeat on the vignette
 		var max_hp: float = max(1.0, float(GameState.get_max_health()))
 		var low: float = clampf(1.0 - player.health / (max_hp * 0.35), 0.0, 1.0)
@@ -762,7 +927,7 @@ func _process(delta):
 		crosshair.position = vp_size*0.5 - crosshair.size*0.5
 	# Ammo panel responsive position
 	if ammo_panel:
-		ammo_panel.position = Vector2(vp_size.x - 212, vp_size.y - 118)
+		ammo_panel.position = Vector2(vp_size.x - 236, vp_size.y - 134)
 	# recenter redeem
 	if redeem_panel:
 		redeem_panel.position = vp_size*0.5 - redeem_panel.size*0.5
@@ -772,6 +937,18 @@ func _process(delta):
 	# input heal near shrine with E
 	if not is_open and Input.is_action_just_pressed("interact"):
 		_try_heal()
+
+func update_armor(v: float, maxv: float, spec_name := "AEGIS MK-I", rarity_col := Color(0.32, 0.86, 1.0)):
+	armor_accent = rarity_col
+	if armor_bar:
+		armor_bar.max_value = maxf(1.0, maxv)
+		armor_bar.value = v
+		var af := armor_bar.get_theme_stylebox("fill")
+		if af is StyleBoxFlat:
+			af.bg_color = rarity_col
+	if armor_label:
+		armor_label.text = "ARMOR %d / %d  •  %s" % [int(ceil(v)), int(maxv), spec_name]
+		armor_label.add_theme_color_override("font_color", rarity_col.lerp(Color.WHITE, 0.25))
 
 func update_health(v, maxv):
 	if not health_bar: return
@@ -820,6 +997,28 @@ func hitmarker(kill: bool):
 	if kill:
 		crosshair.kill_timer = 0.35
 
+func crit_hitmarker():
+	if not crosshair: return
+	crosshair.hit_timer = maxf(crosshair.hit_timer, 0.22)
+	crosshair.crit_timer = 0.24
+
+func update_weapon(info: Dictionary, slot_idx: int) -> void:
+	var accent: Color = info.get("accent", Color(0.2, 0.9, 1.0))
+	active_weapon_accent = accent
+	if weapon_title_label:
+		weapon_title_label.text = str(info.get("name", "AETHER REPEATER"))
+		weapon_title_label.add_theme_color_override("font_color", accent)
+	if weapon_sub_label:
+		weapon_sub_label.text = "%s  [Q/1-3]" % str(info.get("sub", ""))
+	for i in weapon_slot_labels.size():
+		var col := accent if i == slot_idx else Color(0.55, 0.65, 0.78, 0.45)
+		weapon_slot_labels[i].add_theme_color_override("font_color", col)
+	if ammo_panel:
+		ammo_panel.pivot_offset = ammo_panel.size * 0.5
+		ammo_panel.scale = Vector2(1.06, 1.06)
+		var tw := create_tween()
+		tw.tween_property(ammo_panel, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
 ## Punchy style / momentum kill callout banner (0.9.0).
 func show_style_callout(title: String, sub := "", col := Color(0.4, 1.0, 0.85)) -> void:
 	if not style_box or not style_label:
@@ -855,6 +1054,7 @@ func toggle_redeem():
 		return
 	is_open = !is_open
 	redeem_panel.visible = is_open
+	FX.play_sfx(self, "ui_click", 1.08 if is_open else 0.92, -8.0)
 	if is_open:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		_refresh_redeem()
@@ -902,11 +1102,14 @@ func _update_heat(p) -> void:
 	if f is StyleBoxFlat:
 		f.bg_color = FX.heat_color(p.heat, HEAT_MAX).lerp(Color(0.2, 0.9, 1.0), 1.0 - heat_ratio)
 	if ammo_style:
-		var base_border := Color(0.1, 0.7, 0.95, 0.95)
 		var hot_border: Color = FX.heat_color(p.heat, HEAT_MAX)
-		ammo_style.border_color = base_border.lerp(hot_border, clampf((heat_ratio - 0.35) * 1.5, 0.0, 1.0))
+		ammo_style.border_color = active_weapon_accent.lerp(hot_border, clampf((heat_ratio - 0.35) * 1.5, 0.0, 1.0))
 	if heat_state_label:
-		if heat_ratio > 0.85:
+		var overheated: bool = ("is_overheated" in p) and bool(p.is_overheated)
+		if overheated:
+			heat_state_label.text = "OVERHEATED — VENTING!"
+			heat_state_label.add_theme_color_override("font_color", Color(1.0, 0.22, 0.18, 1.0))
+		elif heat_ratio > 0.85:
 			heat_state_label.text = "VENTING — SLOW FIRE"
 			heat_state_label.add_theme_color_override("font_color", Color(1, 0.3, 0.25, 0.95))
 		elif heat_ratio > 0.45:
@@ -924,6 +1127,8 @@ func _feed_crosshair(p) -> void:
 	crosshair.spread_ratio = clampf(cur_spread / 0.03, 0.0, 1.0)
 	crosshair.heat_ratio = clampf(p.heat / HEAT_MAX, 0.0, 1.0)
 	crosshair.aim_blend = p.aim_blend
+	if p.has_method("get_weapon_id"):
+		crosshair.weapon_type = p.get_weapon_id()
 	var locked := false
 	var ray_path := "ThirdPersonRig/ThirdPersonCamera/RayCast3D" if p.has_method("is_third_person") and p.is_third_person() else "Head/Camera3D/RayCast3D"
 	var ray = p.get_node_or_null(ray_path)
@@ -932,3 +1137,70 @@ func _feed_crosshair(p) -> void:
 		if c and (c.is_in_group("enemy") or c.has_method("take_damage")):
 			locked = true
 	crosshair.locked = locked
+
+## Feed the top-center Tactical Frontier Compass (0.12.0).
+func _update_compass(p: Node3D) -> void:
+	if not compass or p == null:
+		return
+	var fwd := -p.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.0001:
+		return
+	fwd = fwd.normalized()
+	var rightv := p.global_transform.basis.x
+	rightv.y = 0.0
+	rightv = rightv.normalized()
+	# North = -Z (0 rad), East = +X (+PI/2)
+	compass.heading_rad = atan2(fwd.x, -fwd.z)
+	var out: Array = []
+	for s in get_tree().get_nodes_in_group("shrine"):
+		if s is Node3D and is_instance_valid(s):
+			var d: Vector3 = (s as Node3D).global_position - p.global_position
+			d.y = 0.0
+			var dist := d.length()
+			if dist > 4.0 and dist < 650.0:
+				out.append({"rel": atan2(d.dot(rightv), d.dot(fwd)), "col": Color(0.25, 1.0, 0.72), "kind": "shrine", "dist": dist})
+	for g in get_tree().get_nodes_in_group("boost_gate"):
+		if g is Node3D and is_instance_valid(g):
+			var d: Vector3 = (g as Node3D).global_position - p.global_position
+			d.y = 0.0
+			var dist := d.length()
+			if dist > 5.0 and dist < 380.0:
+				out.append({"rel": atan2(d.dot(rightv), d.dot(fwd)), "col": Color(0.22, 0.92, 1.0), "kind": "gate", "dist": dist})
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e is Node3D and is_instance_valid(e):
+			var is_boss := e.is_in_group("boss")
+			var d: Vector3 = (e as Node3D).global_position - p.global_position
+			d.y = 0.0
+			var dist := d.length()
+			if is_boss or dist < 150.0:
+				var col := Color(1.0, 0.35, 0.18) if is_boss else Color(1.0, 0.32, 0.35)
+				out.append({"rel": atan2(d.dot(rightv), d.dot(fwd)), "col": col, "kind": "boss" if is_boss else "enemy", "dist": dist})
+	compass.blips = out
+
+## Update the top-screen Aether Overlord Boss health & shield bar (0.12.0).
+func _update_boss_bar() -> void:
+	if not boss_panel:
+		return
+	var bosses := get_tree().get_nodes_in_group("boss")
+	var active: Node = null
+	for b in bosses:
+		if is_instance_valid(b) and "health" in b and b.health > 0.0:
+			active = b
+			break
+	if active == null:
+		boss_panel.visible = false
+		return
+	boss_panel.visible = true
+	if boss_name_label:
+		var nm: String = str(active.display_name) if "display_name" in active else "AETHER OVERLORD"
+		boss_name_label.text = "★ %s  —  HP %d / %d" % [nm, int(ceil(active.health)), int(active.max_health)]
+	if boss_hp_bar:
+		boss_hp_bar.max_value = maxf(float(active.max_health), 1.0)
+		boss_hp_bar.value = active.health
+	if boss_shield_bar:
+		var smax: float = float(active.max_shield) if "max_shield" in active else 0.0
+		var scur: float = float(active.shield) if "shield" in active else 0.0
+		boss_shield_bar.visible = smax > 0.0
+		boss_shield_bar.max_value = maxf(smax, 1.0)
+		boss_shield_bar.value = scur

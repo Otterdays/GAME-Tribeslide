@@ -28,8 +28,6 @@ pushd "%PROJECT_DIR%" >nul 2>&1
 set "LOG_FILE=%PROJECT_DIR%\launch.log"
 set "VERBOSE=0"
 set "FORCE_HEADLESS=0"
-set "GODOT="
-set "GODOT_CONSOLE="
 
 :: ---- parse global flags (before command) ----
 for %%A in (%*) do (
@@ -41,15 +39,27 @@ for %%A in (%*) do (
 :: ---- Godot discovery (priority order) ----
 :: 1) Env vars
 if defined GODOT_EXE if exist "%GODOT_EXE%" set "GODOT=%GODOT_EXE%"
-if defined GODOT if exist "%GODOT%" goto :godot_found
 if defined GODOT_CONSOLE_EXE if exist "%GODOT_CONSOLE_EXE%" set "GODOT_CONSOLE=%GODOT_CONSOLE_EXE%"
+if defined GODOT if not exist "%GODOT%" set "GODOT="
+if defined GODOT_CONSOLE if not exist "%GODOT_CONSOLE%" set "GODOT_CONSOLE="
+if defined GODOT goto :godot_found
 
-:: 2) Known local installs (E:\GODOT is canonical for this machine)
-if exist "E:\GODOT\Godot_v4.8-dev4_win64_console.exe" set "GODOT_CONSOLE=E:\GODOT\Godot_v4.8-dev4_win64_console.exe"
-if exist "E:\GODOT\Godot_v4.8-dev4_win64.exe" set "GODOT=E:\GODOT\Godot_v4.8-dev4_win64.exe"
-if exist "%PROJECT_DIR%\Godot_v4.8-dev4_win64_console.exe" set "GODOT_CONSOLE=%PROJECT_DIR%\Godot_v4.8-dev4_win64_console.exe"
-if exist "%PROJECT_DIR%\Godot_v4.8-dev4_win64.exe" set "GODOT=%PROJECT_DIR%\Godot_v4.8-dev4_win64.exe"
-if exist "E:\GODOT\Godot_v4.4-stable_win64.exe" if not defined GODOT set "GODOT=E:\GODOT\Godot_v4.4-stable_win64.exe"
+:: 2) Sibling / parent folder (e.g. F:\GODOT\) + project folder + E:\GODOT\
+for %%D in ("%PROJECT_DIR%" "%PROJECT_DIR%\.." "F:\GODOT" "E:\GODOT") do (
+    if not defined GODOT_CONSOLE (
+        for /f "delims=" %%F in ('dir /b /o-n "%%~D\Godot_v4.8*_win64_console.exe" 2^>nul') do (
+            if not defined GODOT_CONSOLE set "GODOT_CONSOLE=%%~D\%%F"
+        )
+    )
+    if not defined GODOT (
+        for /f "delims=" %%F in ('dir /b /o-n "%%~D\Godot_v4.8*_win64.exe" 2^>nul') do (
+            if not defined GODOT set "GODOT=%%~D\%%F"
+        )
+    )
+)
+if not defined GODOT if exist "E:\GODOT\Godot_v4.4-stable_win64.exe" set "GODOT=E:\GODOT\Godot_v4.4-stable_win64.exe"
+if defined GODOT goto :godot_found
+if defined GODOT_CONSOLE goto :godot_found
 
 :: 3) PATH search (where)
 where godot >nul 2>&1 && (

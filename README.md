@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.9.0** — gameplay feel & combat audio (jump buffering, momentum/streak kills, radial speed lines, procedural SFX, ringed alien sky), living frontier ground, heavy Drone V2 with burst volleys, per-enemy name tags, third-person pilot camera, and rebuilt Aether Repeater.
+Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.12.2** — independent 3D weapon models (refined Aether Repeater, spinning-disc Aether Spinfusor, 5-coil Volt Lance), procedural PBR frontier ground, seam-free cosmic skybox, scalable async loading screen, tactical enemies, custom soundtracks + studio SFX, and third-person pilot camera.
 
 ## Run
 
@@ -8,7 +8,7 @@ Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.9.0** — gamep
 launch.bat          # interactive menu → Single Player wires to game.tscn, Multiplayer = toast (not yet)
 launch.bat play     # windowed (landing on Main Menu)
 launch.bat editor   # Godot editor
-launch.bat test     # headless tests 514 (exit 0/1)
+launch.bat test     # headless tests 671 (exit 0/1)
 launch.bat check    # validate scenes (headless --quit)
 launch.bat headless # headless run (CI)
 launch.bat docs     # open/print docs\README.md
@@ -25,6 +25,7 @@ Godot at `E:\GODOT\Godot_v4.8-dev4_win64*.exe` → `GODOT` env → `where godot`
 - `docs/CONTROLS.md` — input + Menu/Pause + ski/jet + rebind + sens
 - `docs/SETTINGS.md` — Video/Audio/Controls + `user://settings.cfg`
 - `docs/PERKS.md` — perks
+- `docs/ARSENAL_AND_ENEMIES.md` — guns & enemy roster + version tracker (which version each gun/enemy is at)
 - `docs/WORLD.md` — terrain/spawns
 - `docs/DEVELOPMENT.md` — workflows
 - `docs/TESTING.md` — suite

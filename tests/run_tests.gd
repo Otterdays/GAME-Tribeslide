@@ -74,6 +74,10 @@ var SUITES := [
 	"res://tests/test_visual_fx.gd",
 	"res://tests/test_settings_panel.gd",
 	"res://tests/test_camera_mode.gd",
+	"res://tests/test_weapons_enemies.gd",
+	"res://tests/test_loading_and_sky.gd",
+	"res://tests/test_slipstream_boss.gd",
+	"res://tests/test_armor_pickups.gd",
 ]
 
 func _init():

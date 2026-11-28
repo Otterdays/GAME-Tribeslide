@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 / Forward+ v0.9.0**, GDScript, no plugins. **Main Menu → Single Player, Settings, PATCH NOTES, Pause (ESC)**. 0.9.0 = gameplay feel, radial speed lines, jump buffering, momentum/streak kills, procedural SFX, ringed alien sky; 0.8.1 = FP body hide & camera seat; 0.8.0 = living frontier ground, Drone V2/name tags.
+> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 / Forward+ v0.12.2**, GDScript, no plugins. **Main Menu → Loading Screen → Single Player, Settings, PATCH NOTES, Pause (ESC)**. 0.12.2 = independent weapon models + refined Repeater; 0.11.1 = procedural PBR frontier ground; 0.11.0 = seam-free cosmic skybox + scalable async loading screen.
 
 ## Quick Start
 
@@ -22,7 +22,7 @@ Godot at `E:\GODOT\Godot_v4.8-dev4_win64*.exe` or `GODOT` env. See `docs/DEVELOP
 
 In-game `ESC` = **Pause** (Resume/Settings/Quit to Menu). `Tab` = Redeem. Pause guards Redeem open and dead.
 
-## Project Layout (0.9.0)
+## Project Layout (0.12.2)
 
 ```
 AGENTS.md           agent playbook (commands, never-rules, version protocol §7.5) — AI read this first
@@ -35,17 +35,19 @@ scenes/game.tscn       single-player session (Node3D Game: World+Player+UI+Pause
 scenes/main.tscn       legacy duplicate of game.tscn (fallback)
 scenes/player.tscn       first-person Aether Repeater rifle viewmodel
 scenes/enemy.tscn        floating drone V1 with flight hardware + separate EnemyHealthBar instance
-scenes/enemy_v2.tscn     heavy drone V2 — twin eyes, violet/orange, 3-round burst volley
+scenes/enemy_v2.tscn     heavy drone V2 — twin eyes, energy shield, 3-round predictive burst
+scenes/enemy_v3.tscn     fast Interceptor V3 — emerald/gold flanker, turbo dash, twin plasma bolts
 scenes/enemy_health_bar.tscn  reusable billboard background/fill/label/name-tag health bar
 scenes/shrine/world.tscn
 scripts/game_version.gd      canonical version + changelog parser (Keep a Changelog)
 scripts/changelog_panel.gd   Patch Notes overlay (780×560, BBCode from docs/CHANGELOG.md)
 scripts/settings_manager.gd  Settings autoload (video/audio/controls, ConfigFile)
 scripts/settings_panel.gd    reusable Panel Tab Video/Audio/Controls
-scripts/main_menu.gd         menu logic (banner + dim, Settings + Patch Notes overlays)
+scripts/main_menu.gd         menu logic (banner + dim, Settings + Patch Notes overlays, LoadingScreen handoff)
+scripts/loading_screen.gd    scalable async scene loader (threaded ResourceLoader + phased get_load_steps() protocol)
 scripts/pause_menu.gd        pause (ALWAYS, ESC, Dim, Settings overlay)
 scripts/fx.gd                shared FX/juice library (muzzle/tracer/impact/explosion/debris/damage numbers, static, headless-safe)
-scripts/game_state/player/enemy/world/shrine/ui/crosshair_draw/speed_lines_draw
+scripts/game_state/player/weapon_models/projectile/enemy/enemy_v2/enemy_v3/world/shrine/ui/crosshair_draw/speed_lines_draw
 docs/ (full suite, CHANGELOG.md is in-game notes source) tests/ (headless)
 ```
 
@@ -68,7 +70,7 @@ All `user://settings.cfg` ConfigFile, instant apply. See `docs/CONTROLS.md`.
 ## Tests
 
 ```bat
-launch.bat test   # headless, 514 tests (run_tests.gd)
+launch.bat test   # headless, 671 tests (run_tests.gd)
 ```
 
 Runner `tests/run_tests.gd` (no plugins). Add `test_*.gd` with `run(ctx)`. Docs `docs/TESTING.md`.
@@ -81,6 +83,7 @@ Runner `tests/run_tests.gd` (no plugins). Add `test_*.gd` with `run(ctx)`. Docs 
 | [API.md](API.md) | GameState, Settings, Panels, Player, etc. |
 | [CONTROLS.md](CONTROLS.md) | input + ski/jet + Menu/Pause |
 | [PERKS.md](PERKS.md) | tree/costs/math |
+| [ARSENAL_AND_ENEMIES.md](ARSENAL_AND_ENEMIES.md) | guns & enemy roster + version tracker |
 | [WORLD.md](WORLD.md) | terrain/shrines/enemies/props |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | setup, multi-AI, export |
 | [TESTING.md](TESTING.md) | suite + manual QA |

@@ -3,16 +3,27 @@ extends CharacterBody3D
 # DRONE — chases player, hovers, charges up then bursts (0.6.2 floating enemy pass)
 
 const FX = preload("res://scripts/fx.gd")
+const Projectile = preload("res://scripts/projectile.gd")
+const Pickup = preload("res://scripts/pickup.gd")
+const ArmorSpec = preload("res://scripts/armor_spec.gd")
 
 @export var display_name := "DRONE"
 @export var max_health := 55.0
 var health := 55.0
+@export var max_shield := 0.0
+var shield := 0.0
+@export var shield_regen_delay := 4.5
+@export var shield_regen_rate := 8.0
 @export var move_speed := 9.0
 @export var hover_height := 6.0
 @export var core_value := 4
 @export var shot_damage := 12.0
 @export var charge_time := 0.55
 @export var callsign_prefix := "VX"
+@export var dodge_impulse := 11.5
+@export var dodge_cooldown := 2.4
+@export var bolt_speed := 62.0
+@export var lead_factor := 0.65
 
 var player: Node3D
 var shoot_cd := 0.0
@@ -22,13 +33,18 @@ var bob_offset := 0.0
 var drone_node: Node3D = null
 var drone_timer := 0.0
 
-# 0.6.0 juice state
+# 0.6.0–0.10.0 juice & tactical AI state
 var charge_timer := -1.0    # >0 while charging a shot
 var charge_build := 0.0     # 0..1 charge progress (drives eye/gyro/lean)
 var recoil_kick := 0.0      # body kick after firing
 var smoke_timer := 0.0      # low-HP smoke puff pacing
+var evade_cd := 0.0         # lateral dodge juke cooldown
+var stun_timer := 0.0       # brief stagger on shield break
+var shield_regen_timer := 0.0
 var body_mat: StandardMaterial3D
 var eye_mat: StandardMaterial3D
+var shield_mesh: MeshInstance3D = null
+var shield_mat: StandardMaterial3D = null
 
 @onready var body_mesh: MeshInstance3D = $Body
 @onready var eye: MeshInstance3D = $Body/Eye
@@ -41,6 +57,9 @@ var eye_mat: StandardMaterial3D
 
 func _ready():
 	health = max_health
+	shield = max_shield
+	if max_shield > 0.0:
+		_build_shield_bubble()
 	if health_bar and health_bar.has_method("set_health"):
 		health_bar.set_health(health, max_health)
 	if health_bar and health_bar.has_method("set_name_tag"):
@@ -91,14 +110,110 @@ func _ready():
 		drone_node.position = Vector3(0, 0.6, 0)
 		add_child(drone_node)
 
+func _build_shield_bubble() -> void:
+	if shield_mesh != null:
+		return
+	shield_mesh = MeshInstance3D.new()
+	shield_mesh.name = "ShieldBubble"
+	var sm := SphereMesh.new()
+	sm.radius = 0.98
+	sm.height = 1.96
+	sm.radial_segments = 16
+	sm.rings = 10
+	shield_mesh.mesh = sm
+	shield_mat = StandardMaterial3D.new()
+	shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shield_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shield_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	shield_mat.albedo_color = Color(0.45, 0.72, 1.0, 0.22)
+	shield_mat.emission_enabled = true
+	shield_mat.emission = Color(0.55, 0.75, 1.0)
+	shield_mat.emission_energy_multiplier = 2.2
+	shield_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	shield_mat.disable_receive_shadows = true
+	shield_mesh.material_override = shield_mat
+	shield_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shield_mesh)
+
+## Returns true when `hit_pos` lands on the drone's glowing front optic weakspot.
+func is_weakspot_hit(hit_pos: Vector3) -> bool:
+	var thresh: float = 0.42 * maxf(scale.x, 1.0)
+	if eye and eye.is_inside_tree() and hit_pos.distance_to(eye.global_position) <= thresh:
+		return true
+	if eye_extra and eye_extra.is_inside_tree() and hit_pos.distance_to(eye_extra.global_position) <= thresh:
+		return true
+	return false
+
+## Rich weapon hit entry point: handles weakspot crits, energy shields, and dodge reflexes (0.10.0).
+func take_weapon_damage(amount: float, from_pos = null, hit_pos = null, weapon_tag := "repeater") -> Dictionary:
+	var is_crit := false
+	var final_dmg := amount
+	var hit_shield := false
+	var broke_shield := false
+	if hit_pos is Vector3 and shield <= 0.0 and is_weakspot_hit(hit_pos):
+		is_crit = true
+		final_dmg *= 2.0 if weapon_tag == "railgun" else 1.5
+	if shield > 0.0:
+		hit_shield = true
+		var shield_mult := 1.6 if weapon_tag == "railgun" else (1.25 if weapon_tag == "spinfusor" else 1.0)
+		var sdmg := final_dmg * shield_mult
+		shield -= sdmg
+		shield_regen_timer = shield_regen_delay
+		var root := get_tree().current_scene as Node3D
+		var spos: Vector3 = hit_pos if hit_pos is Vector3 else global_position
+		if root:
+			FX.shield_hit(root, spos, (spos - global_position).normalized())
+		if shield_mat:
+			var stw := create_tween()
+			stw.tween_property(shield_mat, "albedo_color:a", 0.58, 0.04)
+			stw.tween_property(shield_mat, "albedo_color:a", 0.22, 0.18)
+		if shield <= 0.0:
+			var overflow := -shield / shield_mult
+			shield = 0.0
+			broke_shield = true
+			stun_timer = 0.85
+			charge_timer = -1.0
+			charge_build = 0.0
+			if shield_mesh:
+				shield_mesh.visible = false
+			if root:
+				FX.plasma_burst(root, global_position, 2.6, Color(0.55, 0.78, 1.0))
+				FX.play_sfx(root, "shield_break", randf_range(0.95, 1.08), -5.0)
+			if player and "hud" in player and player.hud and player.hud.has_method("show_style_callout"):
+				player.hud.show_style_callout("SHIELD SHATTERED", "STUNNED", Color(0.55, 0.85, 1.0))
+			if overflow > 0.5:
+				take_damage(overflow, from_pos)
+			return {"damage": sdmg, "crit": false, "shield_hit": true, "shield_broke": true}
+		_trigger_evade_juke(from_pos)
+		return {"damage": sdmg, "crit": false, "shield_hit": true, "shield_broke": false}
+	take_damage(final_dmg, from_pos)
+	return {"damage": final_dmg, "crit": is_crit, "shield_hit": hit_shield, "shield_broke": broke_shield}
+
+func _trigger_evade_juke(from_pos) -> void:
+	if evade_cd > 0.0 or stun_timer > 0.0:
+		return
+	evade_cd = dodge_cooldown
+	strafe_dir = -strafe_dir
+	var away := Vector3.RIGHT
+	if from_pos is Vector3:
+		away = (global_position - from_pos).normalized()
+	elif player and is_instance_valid(player):
+		away = (global_position - player.global_position).normalized()
+	var lateral := away.cross(Vector3.UP).normalized()
+	if lateral.length_squared() < 0.01:
+		lateral = Vector3.RIGHT
+	velocity += lateral * strafe_dir * dodge_impulse + Vector3.UP * 2.4
+
 func take_damage(amount: float, from_pos = null):
 	health -= amount
+	shield_regen_timer = shield_regen_delay
 	if health_bar and health_bar.has_method("set_health"):
 		health_bar.set_health(health, max_health)
-	# knockback
+	# knockback + reactive dodge juke
 	if from_pos != null:
 		var dir = (global_position - from_pos).normalized()
 		velocity += dir * 6.0 + Vector3.UP * 2.0
+	_trigger_evade_juke(from_pos)
 	# flash — body_mat is a per-instance duplicate made in _ready
 	if body_mat:
 		var tw = create_tween()
@@ -114,7 +229,9 @@ func take_damage(amount: float, from_pos = null):
 		eye.scale = Vector3(1.4,1.4,1.4)
 		if eye_extra:
 			eye_extra.scale = Vector3(1.4,1.4,1.4)
-		get_tree().create_timer(0.12).timeout.connect(func(): if eye: eye.scale = Vector3.ONE)
+		var etw := create_tween()
+		etw.tween_interval(0.12)
+		etw.tween_property(eye, "scale", Vector3.ONE, 0.0)
 	if health <= 0:
 		die()
 
@@ -128,13 +245,52 @@ func die():
 		player_node.hud.hitmarker(true)
 	if player_node and player_node.has_method("on_enemy_killed_by_player"):
 		player_node.on_enemy_killed_by_player(global_position)
-	# explosion
+	# explosion + combat pickup drop
 	_spawn_explosion()
+	_spawn_loot_drop(player_node)
 	# notify world to respawn later
 	var world = get_tree().current_scene.find_child("World", true, false)
 	if world and world.has_method("on_enemy_killed"):
 		world.on_enemy_killed(global_position)
 	queue_free()
+
+func _spawn_loot_drop(player_node: Node) -> void:
+	var root := get_tree().current_scene as Node3D
+	if root == null:
+		return
+	var is_boss := is_in_group("boss")
+	var is_heavy := max_health >= 100.0
+	var drop_chance := 1.0 if is_boss else (0.85 if is_heavy else 0.58)
+	if randf() > drop_chance:
+		return
+	var drop_pos := global_position
+	var world := root.find_child("World", true, false)
+	if world and world.has_method("get_height"):
+		drop_pos.y = maxf(world.get_height(drop_pos.x, drop_pos.z) + 1.15, minf(global_position.y, world.get_height(drop_pos.x, drop_pos.z) + 2.4))
+	var p_cap := float(player_node.armor_max) if (player_node != null and "armor_max" in player_node) else 60.0
+	if is_boss:
+		var mod_p := Pickup.new()
+		root.add_child(mod_p)
+		mod_p.setup("armor_mod", drop_pos + Vector3(1.6, 0.0, 0.0), 0.0, ArmorSpec.roll_upgrade(p_cap))
+		var od_p := Pickup.new()
+		root.add_child(od_p)
+		od_p.setup("overdrive", drop_pos + Vector3(-1.6, 0.0, 0.0), 0.0)
+		return
+	var roll := randf()
+	var kind := "medkit"
+	var payload: Dictionary = {}
+	if is_heavy and roll < 0.24:
+		kind = "armor_mod"
+		payload = ArmorSpec.roll_upgrade(p_cap)
+	elif roll < 0.48:
+		kind = "medkit"
+	elif roll < 0.80:
+		kind = "armor_cell"
+	else:
+		kind = "overdrive"
+	var drop := Pickup.new()
+	root.add_child(drop)
+	drop.setup(kind, drop_pos, 0.0, payload)
 
 func _spawn_explosion():
 	# 0.6.0: FX.explosion package (blast, shock ring, sparks, smoke, debris,
@@ -150,6 +306,15 @@ func _physics_process(delta):
 	if not player or not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player")
 		if not player: return
+	evade_cd = maxf(0.0, evade_cd - delta)
+	stun_timer = maxf(0.0, stun_timer - delta)
+	if max_shield > 0.0:
+		if shield_regen_timer > 0.0:
+			shield_regen_timer = maxf(0.0, shield_regen_timer - delta)
+		elif shield < max_shield:
+			shield = minf(max_shield, shield + shield_regen_rate * delta)
+			if shield_mesh and not shield_mesh.visible and shield >= max_shield * 0.25:
+				shield_mesh.visible = true
 	var to_player = player.global_position - global_position
 	var dist = to_player.length()
 	var dir = to_player.normalized()
@@ -223,8 +388,11 @@ func _physics_process(delta):
 
 	move_and_slide()
 
-	# shooting — charge up (telegraph) then burst
-	if charge_timer > 0.0:
+	# shooting — charge up (telegraph) then burst (paused while stunned)
+	if stun_timer > 0.0:
+		charge_timer = -1.0
+		charge_build = move_toward(charge_build, 0.0, 6.0 * delta)
+	elif charge_timer > 0.0:
 		charge_timer -= delta
 		charge_build = clamp(1.0 - charge_timer / charge_time, 0.0, 1.0)
 		if charge_timer <= 0.0:
@@ -241,9 +409,10 @@ func _physics_process(delta):
 			q2.collision_mask = 1
 			var los = space.intersect_ray(q2)
 			var can_see = los.is_empty() or (los.collider and los.collider.is_in_group("player"))
-			# if los hits world, no see, but enemies mask separate — simpler: if no hit, see
 			if los.is_empty() or can_see:
 				charge_timer = charge_time
+				if dist < 48.0:
+					FX.play_sfx(self, "enemy_charge", randf_range(0.92, 1.08), -11.0)
 			else:
 				shoot_cd = 0.35
 	_update_telegraph(delta)
@@ -285,34 +454,30 @@ func _update_telegraph(delta: float):
 					Vector3.UP, 4, Color(0.3, 0.32, 0.38, 0.5), Color(0.15, 0.15, 0.2, 0.0),
 					0.6, 1.6, 0.22, 0.45, 0.9, 0.9, 25.0, true)
 
+func _predict_aim_point(from: Vector3, proj_speed: float) -> Vector3:
+	var target_pos := player.global_position + Vector3.UP * 0.75
+	if player is CharacterBody3D and proj_speed > 1.0:
+		var dist := from.distance_to(target_pos)
+		var t_flight: float = clampf(dist / proj_speed, 0.0, 1.1)
+		target_pos += (player as CharacterBody3D).velocity * t_flight * lead_factor
+	return target_pos
+
 func shoot_at_player():
 	if not is_inside_tree(): return
 	if not player or not player.is_inside_tree(): return
 	var from = global_position + -global_transform.basis.z * 0.9 + Vector3.UP*0.25
-	var to = player.global_position + Vector3.UP*0.7 + Vector3(randf_range(-0.6,0.6), randf_range(-0.4,0.4), randf_range(-0.6,0.6))
+	var to = _predict_aim_point(from, bolt_speed) + Vector3(randf_range(-0.45, 0.45), randf_range(-0.3, 0.3), randf_range(-0.45, 0.45))
 	var dir = (to - from).normalized()
 	var root = get_tree().current_scene
 	if root == null: return
-	# tracer beam + muzzle flash (0.6.0 juice)
-	FX.tracer(root, from, to, Color(1.0, 0.25, 0.2), 0.04)
+	# Dodgeable glowing plasma bolt + muzzle streak + alien shot SFX
+	var proj := Projectile.new()
+	root.add_child(proj)
+	proj.setup("enemy_bolt", from, dir * bolt_speed, shot_damage, Color(1.0, 0.25, 0.2), self)
+	FX.tracer(root, from, from + dir * 7.5, Color(1.0, 0.25, 0.2), 0.04)
+	FX.play_sfx(root, "enemy_shot", randf_range(0.92, 1.08), -9.0)
 	if muzzle:
 		FX.muzzle_flash(muzzle, Color(1.0, 0.35, 0.15), 7.0, 1.4)
 	# recoil kick — drone shoves itself backward
 	recoil_kick = 0.45
 	velocity -= dir * 4.5 + Vector3.UP * 1.2
-	# damage ray
-	var space = get_world_3d().direct_space_state
-	var q = PhysicsRayQueryParameters3D.create(from, from + dir*120)
-	q.collision_mask = 0b101
-	var hit = space.intersect_ray(q)
-	if hit:
-		var hit_player = hit.collider != null and hit.collider.is_in_group("player")
-		FX.impact(root, hit.position, hit.normal, hit_player)
-		if hit_player:
-			var p = hit.collider
-			if p.has_method("take_damage"):
-				p.take_damage(shot_damage, global_position)
-			else:
-				var par = p.get_parent()
-				if par and par.has_method("take_damage"):
-					par.take_damage(shot_damage, global_position)

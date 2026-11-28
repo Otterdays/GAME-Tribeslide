@@ -1,7 +1,7 @@
 # WORLD — Procedural Frontier (Living Displaced Terrain + Alien Atmosphere)
 
 > **World tone (0.6.0):** earth-like displaced terrain (sin/cos heightfield, matching trimesh collider) under a procedural alien sky — gradient + twinkling stars + dual aurora bands + sun disk (sky shader in `default_env.tres`), sky-driven ambient + reflections, SSAO/SSR/glow + filmic grading, sun-aware fog + volumetric fog (`0.018`), cool cyan rim fill light. "Frontier frozen — alien earth hybrid." See `ARCHITECTURE.md` §Engine & Config / `SETTINGS.md` for fog/glow controls.
-> **Living ground (0.7.0):** the same terrain now carries per-vertex biome tinting (snow / rock / aether lichen), two player-following wind layers (drifting snow + ground streaks), swaying glow reeds / frost fronds (custom vertex shader with emissive pulse) and a denser center-biased scatter (aether moss, frost spires, 3 glacial ice arches) — `scripts/world.gd`.
+> **Procedural PBR ground (0.11.1):** `TerrainMesh` (`160×160`), all 55 `Hills` (`hill_mat`), and `EdgeSkirt` now share a world-space procedural PBR `ShaderMaterial` (`TERRAIN_SHADER` via `_make_terrain_material()`) — zero UV seams, wind-carved sastrugi snow ripples, stratified slope rock, reflective glacial ice basins, view-dependent snow micro-sparkle, pulsing aether lichen veins, and analytic world-space normal relief, plus close-range `PebbleField` (480) and `IceSheets` (140) micro-scatter — `scripts/world.gd`.
 
 ## World Tone — Earth Terrain + Alien Sky
 
@@ -29,7 +29,7 @@ _process():
 ## Terrain
 
 - **Size:** `terrain_size 1800` (square). No ground box — physics is the trimesh below.
-- **Visual (0.7.0):** `PlaneMesh size 1800×1800, subdiv 128` (128×128 quads) → `ArrayMesh`. Every vertex Y comes from `get_height()`; normals are analytic central differences (eps 2 m) so lighting is smooth. Material: procedural noise (`_make_noise_material`, albedo 0.30/0.34/0.42, roughness 0.96, uv scale 16) × per-vertex biome tint.
+- **Visual (0.11.1):** `PlaneMesh size 1800×1800, subdiv 160` (`160×160` quads, `11.25 m` spacing) → `ArrayMesh`. Every vertex Y comes from `get_height()`; normals are analytic central differences (eps 2 m) so lighting is smooth. Material: world-space procedural PBR `TERRAIN_SHADER` (`_make_terrain_material()`, shared with `Hills` and `EdgeSkirt`) combining wind-carved sastrugi, stratified rock on slopes, reflective glacial ice in low basins, distance-faded snow micro-sparkle, pulsing aether veins in lichen zones, and analytic world-space normal perturbation × per-vertex biome tint + laplacian AO.
 - **Biome tint (0.7.0):** `_terrain_tint(x, z, ny)` bakes `ARRAY_COLOR` per vertex — snow `1.05/1.08/1.16`, rock `0.50/0.55/0.70` on steep walls (slope from `normal.y`), aether lichen `0.62/1.30/1.10` where basin height + patch noise are high; brightness wobbles `0.9 + patch*0.2`. Patch noise: `FastNoiseLite` seed `4242`, frequency `0.0016`, 3 octaves — color only, never height or physics. Multiplied in via `vertex_color_use_as_albedo`.
 - **Collision (0.6.0):** `ConcavePolygonShape3D` trimesh built from the same vertex/index arrays (`StaticBody3D` "Terrain", layer 1) — visuals and physics always match.
 - **Hills:** 55 instances (seed 1337), `x/z` uniform `±810` (half*0.9), skipped if `|pos|<45` (keep spawn clear). Each: `SphereMesh r 22..58, h 6..22` placed at `base_y = get_height(hx,hz)` + `h*0.25 -1.2`, scaled y 0.55 (flatten), noise material. Body `SphereShape r*0.92` at same pos, scaled y 0.55. Ski-friendly (wide, low) mounds layered on the displaced terrain.
@@ -68,9 +68,12 @@ _process():
 - **Ground Decal:** Per shrine 14×6×14, modulate 0.1/0.9/0.6 (requires Decal support, Forward+).
 - **Gameplay:** See `docs/PERKS.md` + `shrine.gd`: heal 35 for 2 cores, redeem perks.
 
-## Enemies (Drones — V1 + V2, 0.8.0)
+## Enemies (Drones — V1 + V2 + V3 Interceptor, 0.10.0)
 
-- **Count:** 14 total, `_spawn_one_enemy(at_pos=null)`. If no pos: angle 0..TAU, dist `80..756` (`*0.42`), Y ray to ground + `10+2..7` else 10. If at_pos (on kill): `pos + rand -30..30 x/z, +10 y`. Variant pick: `randf() < enemy_v2_weight` (`@export`, default `0.25` — 1 in 4) spawns `enemy_v2.tscn`, else `enemy.tscn`; respawns roll the same weight.
+- **Count:** 14 total, `_spawn_one_enemy(at_pos=null)`. Variant pick: `randf() < enemy_v2_weight` (`0.25`) spawns `enemy_v2.tscn`, else `randf() < enemy_v3_weight` (`0.22`) spawns `enemy_v3.tscn`, else `enemy.tscn`.
+- **Combat & AI (0.10.0):** All drones fire **dodgeable glowing plasma bolts** (`scripts/projectile.gd`) with **predictive aim leading** (`_predict_aim_point`), perform **reactive lateral dodge jukes** under fire (`_trigger_evade_juke`), and expose their glowing front optic as a **weakspot crit zone** (`1.5×` / `2.0×` with Volt Lance).
+- **V2 (`enemy_v2.tscn` + `enemy_v2.gd`):** heavy variant with a **45-point regenerating energy shield** (`ShieldBubble`; shattering triggers a `0.85 s` stun + `SHIELD SHATTERED` callout; Volt Lance deals `1.6×` shield damage).
+- **V3 Interceptor (`enemy_v3.tscn` + `enemy_v3.gd`):** fast emerald/gold flanker (`75 HP`, `speed 15.5`, `hover 4.8`, `7 cores`, `VS-XX` callsign) that performs periodic **turbo flank dashes** and fires **twin plasma bolts** (`TWIN_BOLTS 2`).
 - **Respawn:** `on_enemy_killed(pos)`: `await timer 7..13`, if not inside tree return, if alive < enemy_count respawn near kill pos. Both variants share the `enemy` group, so the pool counts identically.
 - **V1 (`enemy.tscn`):** CharacterBody3D group enemy layer 4, Sphere 0.52, Body SphereMesh 0.52 + Eye 0.14 + Omni red 1.8/6. `FlightHardware` adds a rotating cyan outer ring, side stabilizers, and fins around the gyro/eye/pod body so the drone reads clearly through fog and at speed. 55 HP, speed 9, hover 6, 4 cores, `shot_damage 12`, `charge_time 0.55`, single shot.
 - **V2 (`enemy_v2.tscn` + `enemy_v2.gd`, 0.8.0):** heavy variant, `extends enemy.gd` — 0.7 sphere, 1.25× scale, twin eyes (`Eye` + `EyeR`) sharing one charge-pulse material duplicate, violet/orange emission palette (violet body, orange eyes, magenta flight ring). 110 HP, speed 11, hover 7, 9 cores, `shot_damage 16`, `charge_time 0.7` (longer, readable windup), and a 3-round burst volley (`BURST_ROUNDS`, spread cones, heavier recoil) instead of the single shot.

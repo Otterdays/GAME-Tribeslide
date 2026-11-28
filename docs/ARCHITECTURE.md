@@ -1,4 +1,4 @@
-# ARCHITECTURE — Tribeslide 0.9.0 — Gameplay Feel, Speed Lines & Combat Audio
+# ARCHITECTURE — Tribeslide 0.12.2 — Independent Weapon Models & Refined Repeater
 
 ## Engine & Config
 
@@ -30,7 +30,8 @@ scenes/
   main.tscn            # Node3D Main { WorldEnvironment, Light, World, Player, UI, Pause } — now also has Pause (fallback, mirrors game.tscn)
   player.tscn          # CharacterBody3D (group=player, layer2) + Head/Camera/Ray + Aether Repeater viewmodel + BodyRig body + ski/jet particles
   enemy.tscn           # floating drone V1 (layer4): body + eye halo + gyro rings + flight hardware + pods + antenna + health bar instance
-  enemy_v2.tscn        # heavy drone V2 (layer4): twin eyes, violet/orange palette, bigger sphere, burst volley, health bar instance
+  enemy_v2.tscn        # heavy drone V2 (layer4): twin eyes, energy shield, violet/orange palette, burst volley, health bar instance
+  enemy_v3.tscn        # fast Interceptor V3 (layer4): emerald/gold flanker, turbo dash, twin plasma bolts, health bar instance
   enemy_health_bar.tscn  # reusable billboard background/fill/label/name-tag health bar
   shrine.tscn          # Area3D (layer8)
   world.tscn           # bare Node3D, world.gd generates at _ready()
@@ -39,15 +40,17 @@ scripts/
   settings_panel.gd    # Panel — TabContainer Video/Audio/Controls, functional bindings
   game_version.gd      # RefCounted — application/config/version + Keep a Changelog parser
   changelog_panel.gd   # Panel — Patch Notes overlay, BBCode from docs/CHANGELOG.md
-  main_menu.gd         # Control — Single/Multi/Settings/Patch Notes/Quit, toast, overlays, banner TextureRect bg + dim/gradient
+  main_menu.gd         # Control — Single (via LoadingScreen)/Multi/Settings/Patch Notes/Quit, toast, overlays, banner TextureRect bg
+  loading_screen.gd    # CanvasLayer 100 — threaded ResourceLoader + auto-discovered phased get_load_steps() initializer
   pause_menu.gd        # CanvasLayer PROCESS_MODE_ALWAYS — ESC pause (split _input/_unhandled_input), Resume/Settings/Quit
   game_state.gd        # Node autoload — cores/perks/save
-  player.gd            # CharacterBody3D + first/third camera modes, Settings sens/invert/fov, ADS + camera trauma juice; 0.8.1: FP hides the BodyRig pilot + seats the camera clear of the body
+  player.gd            # CharacterBody3D + first/third camera modes, Settings sens/invert/fov, ADS + camera trauma juice; 0.8.1: FP hides BodyRig; 0.12.2: independent 3D weapon model switching (weapon_models.gd)
+  weapon_models.gd     # RefCounted — procedural FP & TP 3D models for Aether Spinfusor (spinning disc) & Volt Lance (5-coil railgun)
   enemy_health_bar.gd  # billboard health-bar renderer; set_health(current, max), set_name_tag(text)
   fx.gd                # static FX library — muzzle/tracer/impact/explosion/debris/damage numbers (no autoload, headless-safe)
   enemy.gd             # drone AI + charge telegraph (exported charge_time 0.55 / shot_damage 12), name-tag callsigns, <40% HP smoke, death explosion
   enemy_v2.gd          # heavy drone V2 — extends enemy.gd: 110 HP, 16 dmg burst volley (BURST_ROUNDS 3), 0.7 s telegraph
-  world.gd             # displaced 128×128 terrain (+tint/AO/normals/detail, edge skirt), tinted mounds + rim rubble/drifts, wind + sway, shrines, drones, props
+  world.gd             # displaced 160×160 terrain + world-space PBR TERRAIN_SHADER (shared with hills/skirt), rim rubble/drifts, PebbleField/IceSheets, wind + sway, shrines, drones, props
   shrine.gd / ui.gd / crosshair_draw.gd / speed_lines_draw.gd # shrine interact / HUD (vignette, speed lines, speed/state bar, style callouts, heat gauge, reactive crosshair)
 ```
 

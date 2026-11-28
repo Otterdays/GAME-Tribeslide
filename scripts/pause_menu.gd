@@ -3,6 +3,9 @@ extends CanvasLayer
 # PAUSE MENU — ESC to pause, handles Resume / Settings / Quit to Menu
 # Pauses tree but keeps this layer processing (process_mode = ALWAYS)
 
+const FX = preload("res://scripts/fx.gd")
+const Soundtrack = preload("res://scripts/soundtrack.gd")
+
 var pause_panel: Panel = null
 var settings_panel: Panel = null
 var is_paused := false
@@ -120,6 +123,8 @@ func _make_btn(txt: String, col: Color) -> Button:
 	sbh.bg_color = col * Color(1,1,1,0.12) + Color(0.08,0.09,0.14,0.85)
 	sbh.border_color = col
 	b.add_theme_stylebox_override("hover", sbh)
+	b.mouse_entered.connect(func(): FX.play_sfx(self, "ui_hover", randf_range(0.96, 1.06), -12.0))
+	b.pressed.connect(func(): FX.play_sfx(self, "ui_click", 1.0, -7.0))
 	return b
 
 func _center():
@@ -185,6 +190,7 @@ func _pause():
 	pause_panel.visible = true
 	get_node("Dim").visible = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	Soundtrack.set_ducked(get_tree(), true)
 	print("[Pause] paused")
 
 func _resume():
@@ -199,6 +205,7 @@ func _resume():
 	pause_panel.visible = false
 	get_node("Dim").visible = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	Soundtrack.set_ducked(get_tree(), false)
 	print("[Pause] resumed")
 
 func _open_settings():

@@ -997,7 +997,9 @@ func _play_test(bus: String):
 	p.stream = gen
 	add_child(p)
 	p.play()
-	get_tree().create_timer(0.3).timeout.connect(func(): p.queue_free())
+	var tw := p.create_tween()
+	tw.tween_interval(0.3)
+	tw.tween_callback(p.queue_free)
 
 func _input(event):
 	if event.is_action_pressed("ui_cancel"):

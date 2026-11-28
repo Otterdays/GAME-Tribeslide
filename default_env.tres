@@ -1,16 +1,16 @@
-[gd_resource type="Environment" load_steps=4 format=3 uid="uid://bdxn8y0yeq8hy"]
+[gd_resource type="Environment" format=3 uid="uid://bdxn8y0yeq8hy"]
 
 [sub_resource type="Shader" id="Shader_sky"]
 code = "shader_type sky;
 
-uniform vec3 zenith_top : source_color = vec3(0.012, 0.02, 0.06);
-uniform vec3 zenith_mid : source_color = vec3(0.04, 0.075, 0.16);
-uniform vec3 horizon_color : source_color = vec3(0.16, 0.26, 0.42);
-uniform vec3 dusk_glow : source_color = vec3(0.32, 0.2, 0.26);
-uniform vec3 aurora_a : source_color = vec3(0.18, 0.85, 0.62);
-uniform vec3 aurora_b : source_color = vec3(0.35, 0.45, 0.95);
+uniform vec3 zenith_top : source_color = vec3(0.008, 0.015, 0.048);
+uniform vec3 zenith_mid : source_color = vec3(0.028, 0.062, 0.145);
+uniform vec3 horizon_color : source_color = vec3(0.14, 0.27, 0.44);
+uniform vec3 dusk_glow : source_color = vec3(0.30, 0.18, 0.34);
+uniform vec3 aurora_a : source_color = vec3(0.14, 0.92, 0.68);
+uniform vec3 aurora_b : source_color = vec3(0.32, 0.42, 0.98);
 uniform float star_amount = 1.0;
-uniform float aurora_strength = 0.5;
+uniform float aurora_strength = 0.62;
 
 float hash3(vec3 p) {
 	p = fract(p * vec3(443.897, 441.423, 437.195));
@@ -18,71 +18,205 @@ float hash3(vec3 p) {
 	return fract((p.x + p.y) * p.z);
 }
 
+float hash2(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float noise2(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float a = hash2(i);
+	float b = hash2(i + vec2(1.0, 0.0));
+	float c = hash2(i + vec2(0.0, 1.0));
+	float d = hash2(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm2(vec2 p) {
+	float v = 0.0;
+	float amp = 0.5;
+	mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+	for (int i = 0; i < 4; i++) {
+		v += amp * noise2(p);
+		p = rot * p * 2.04 + vec2(13.1, 7.7);
+		amp *= 0.5;
+	}
+	return v;
+}
+
+float noise3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	vec3 u = f * f * (3.0 - 2.0 * f);
+	float n000 = hash3(i + vec3(0.0, 0.0, 0.0));
+	float n100 = hash3(i + vec3(1.0, 0.0, 0.0));
+	float n010 = hash3(i + vec3(0.0, 1.0, 0.0));
+	float n110 = hash3(i + vec3(1.0, 1.0, 0.0));
+	float n001 = hash3(i + vec3(0.0, 0.0, 1.0));
+	float n101 = hash3(i + vec3(1.0, 0.0, 1.0));
+	float n011 = hash3(i + vec3(0.0, 1.0, 1.0));
+	float n111 = hash3(i + vec3(1.0, 1.0, 1.0));
+	float nx00 = mix(n000, n100, u.x);
+	float nx10 = mix(n010, n110, u.x);
+	float nx01 = mix(n001, n101, u.x);
+	float nx11 = mix(n011, n111, u.x);
+	return mix(mix(nx00, nx10, u.y), mix(nx01, nx11, u.y), u.z);
+}
+
 void sky() {
-	vec3 dir = EYEDIR;
+	vec3 dir = normalize(EYEDIR);
 	float up = dir.y;
-	vec3 col = mix(horizon_color, zenith_mid, smoothstep(0.0, 0.35, up));
-	col = mix(col, zenith_top, smoothstep(0.3, 1.0, up));
-	float dusk = pow(clamp(1.0 - abs(up) * 4.2, 0.0, 1.0), 2.0);
-	col += dusk_glow * dusk * 0.5;
-	col = mix(col, vec3(0.03, 0.035, 0.055), smoothstep(0.0, -0.18, up));
-	if (up > 0.012) {
-		vec3 sp = dir * 240.0;
-		vec3 cell = floor(sp);
-		float h = hash3(cell);
-		if (h > 0.982) {
-			vec3 off = fract(sp) - 0.5;
-			float tw = 0.6 + 0.4 * sin(TIME * (1.5 + h * 4.0) + h * 40.0);
-			float star = smoothstep(0.24, 0.0, length(off)) * tw;
-			col += vec3(0.85, 0.9, 1.0) * star * star_amount * smoothstep(0.012, 0.22, up) * (h - 0.982) * 55.0;
+
+	// Deep cosmic sky gradient (clean indigo/sapphire -> glacial cyan horizon)
+	vec3 col = mix(horizon_color, zenith_mid, smoothstep(0.0, 0.34, up));
+	col = mix(col, zenith_top, smoothstep(0.28, 0.92, up));
+	float dusk = pow(clamp(1.0 - abs(up) * 4.5, 0.0, 1.0), 2.2);
+	col += dusk_glow * dusk * 0.42;
+	col = mix(col, vec3(0.025, 0.032, 0.055), smoothstep(0.0, -0.18, up));
+
+	// Galactic nebula / Milky Way dust band (3D seamless, zero atan seams)
+	if (up > 0.01) {
+		vec3 gal_axis = normalize(vec3(0.42, 0.56, -0.71));
+		float gal_plane = abs(dot(dir, gal_axis));
+		float gal_band = exp(-gal_plane * gal_plane * 14.0);
+		float n1 = noise3(dir * 5.2 + vec3(1.4, 2.1, -0.8));
+		float n2 = noise3(dir * 11.5 - vec3(0.7, 3.2, 1.9));
+		float dust = smoothstep(0.32, 0.78, n1 * 0.65 + n2 * 0.35);
+		vec3 neb_col = mix(vec3(0.10, 0.24, 0.42), vec3(0.28, 0.16, 0.48), n2);
+		col += neb_col * gal_band * dust * 0.28 * smoothstep(0.01, 0.22, up);
+	}
+
+	// Dual-layer crisp twinkling starfield (3D cells — completely seamless)
+	if (up > 0.01) {
+		float sky_vis = smoothstep(0.01, 0.20, up);
+		// Layer 1: bright colored stars
+		vec3 sp1 = dir * 210.0;
+		vec3 c1 = floor(sp1);
+		float h1 = hash3(c1);
+		if (h1 > 0.986) {
+			vec3 off1 = fract(sp1) - 0.5;
+			float tw1 = 0.65 + 0.35 * sin(TIME * (1.8 + h1 * 4.5) + h1 * 62.0);
+			float core1 = smoothstep(0.20, 0.0, length(off1)) * tw1;
+			vec3 scol1 = mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.92, 0.78), fract(h1 * 97.0));
+			col += scol1 * core1 * star_amount * sky_vis * (h1 - 0.986) * 95.0;
+		}
+		// Layer 2: fine dense background stars
+		vec3 sp2 = dir * 420.0 + vec3(17.3, -9.1, 5.7);
+		vec3 c2 = floor(sp2);
+		float h2 = hash3(c2);
+		if (h2 > 0.978) {
+			vec3 off2 = fract(sp2) - 0.5;
+			float tw2 = 0.72 + 0.28 * sin(TIME * (1.1 + h2 * 3.0) + h2 * 91.0);
+			float core2 = smoothstep(0.22, 0.0, length(off2)) * tw2;
+			col += vec3(0.75, 0.85, 1.0) * core2 * star_amount * sky_vis * (h2 - 0.978) * 32.0;
 		}
 	}
-	if (aurora_strength > 0.001) {
-		float az = atan(dir.z, dir.x);
-		float band1 = exp(-pow((up - (0.30 + 0.06 * sin(az * 2.3 + TIME * 0.07))) * 5.2, 2.0));
-		float band2 = exp(-pow((up - (0.52 + 0.05 * sin(az * 3.1 - TIME * 0.05 + 1.7))) * 6.0, 2.0));
-		float wig = 0.55 + 0.45 * sin(az * 6.0 + TIME * 0.35 + up * 9.0);
-		float shimmer = 0.88 + 0.12 * sin(az * 14.0 - TIME * 0.9 + up * 18.0);
-		float curtain = (band1 * 0.8 + band2 * 0.55) * wig * shimmer;
-		vec3 aurora = mix(aurora_a, aurora_b, 0.5 + 0.5 * sin(az * 3.0 + TIME * 0.11));
-		col += aurora * curtain * aurora_strength * smoothstep(0.0, 0.16, up);
+
+	// Seam-free shimmering aurora curtains (projected plane — zero atan seam)
+	if (aurora_strength > 0.001 && up > 0.015) {
+		vec2 ap = dir.xz / (up + 0.22);
+		float t = TIME * 0.055;
+		float warp = fbm2(ap * 0.75 + vec2(t, -t * 0.6));
+		float ribbon1 = sin(ap.x * 1.45 + ap.y * 0.85 + warp * 4.6 + t * 2.2);
+		ribbon1 = exp(-ribbon1 * ribbon1 * 9.5);
+		float ribbon2 = sin(ap.x * 1.15 - ap.y * 1.35 + warp * 5.2 - t * 1.7 + 1.8);
+		ribbon2 = exp(-ribbon2 * ribbon2 * 11.0);
+		// Fine vertical curtain rays / striations
+		float rays = 0.52 + 0.48 * noise2(vec2(ap.x * 7.5 + warp * 3.5, ap.y * 2.2 - TIME * 0.18));
+		float shimmer = 0.82 + 0.18 * sin(ap.x * 12.0 + ap.y * 8.0 - TIME * 1.1);
+		float alt_mask = smoothstep(0.03, 0.22, up) * smoothstep(0.88, 0.34, up);
+		float curtain = (ribbon1 * 0.85 + ribbon2 * 0.60) * rays * shimmer * alt_mask;
+		vec3 aurora_col = mix(aurora_a, aurora_b, clamp(smoothstep(0.18, 0.62, up) * 0.75 + warp * 0.35, 0.0, 1.0));
+		col += aurora_col * curtain * aurora_strength * 0.95;
 	}
-	if (up > 0.04) {
+
+	// High-altitude wispy frozen cirrus clouds near horizon
+	if (up > 0.005 && up < 0.45) {
+		vec2 cp = dir.xz / (up + 0.14) * 0.38 + vec2(TIME * 0.006, -TIME * 0.004);
+		float cl = fbm2(cp);
+		float wisp = smoothstep(0.50, 0.78, cl) * smoothstep(0.005, 0.09, up) * smoothstep(0.45, 0.14, up);
+		vec3 cloud_tint = mix(vec3(0.20, 0.34, 0.52), vec3(0.46, 0.38, 0.54), dusk);
+		col = mix(col, col + cloud_tint * 0.32, wisp * 0.55);
+	}
+
+	// Ringed alien gas giant (with Cassini gap, planet shadow on rings, sunlit limb + companion moon)
+	if (up > 0.03) {
 		vec3 pdir = normalize(vec3(-0.55, 0.42, -0.72));
+		vec3 sun_l = LIGHT0_ENABLED ? normalize(LIGHT0_DIRECTION) : normalize(vec3(0.7, 0.45, 0.55));
 		float pcos = dot(dir, pdir);
 		float pang = acos(clamp(pcos, -1.0, 1.0));
-		float prad = 0.11;
-		if (pang < prad * 2.35) {
+		float prad = 0.115;
+		if (pang < prad * 2.6) {
 			vec3 pright = normalize(cross(vec3(0.0, 1.0, 0.0), pdir));
 			vec3 pup = normalize(cross(pdir, pright));
 			vec2 puv = vec2(dot(dir, pright), dot(dir, pup)) / prad;
 			float r = length(puv);
-			if (r < 1.0) {
-				float pz = sqrt(max(0.0, 1.0 - r * r));
+			// Ring plane coordinates
+			vec2 ruv = vec2(puv.x * 0.91 + puv.y * 0.41, -puv.x * 0.41 + puv.y * 0.91);
+			float rr = length(vec2(ruv.x * 0.50, ruv.y * 2.45));
+			float ring_band = smoothstep(0.66, 0.73, rr) * smoothstep(1.24, 1.12, rr);
+			float cassini = 1.0 - 0.72 * exp(-pow((rr - 0.94) * 24.0, 2.0));
+			float grooves = 0.78 + 0.22 * sin(rr * 68.0);
+			float ring_shadow = smoothstep(-0.35, 0.35, dot(normalize(vec2(puv.x, puv.y) + vec2(0.001)), vec2(0.65, 0.45)));
+			vec3 ring_col = mix(vec3(0.24, 0.46, 0.62), vec3(0.52, 0.78, 0.92), grooves) * (0.35 + 0.65 * ring_shadow);
+			float ring_alpha = ring_band * cassini * 0.44 * smoothstep(0.03, 0.14, up);
+
+			// Back half of ring (behind planet)
+			if (ruv.y >= 0.0 && r >= 0.98) {
+				col += ring_col * ring_alpha;
+			}
+			// Planet sphere
+			if (r < 1.02) {
+				float pz = sqrt(max(0.0, 1.0 - min(r * r, 1.0)));
 				vec3 pn = normalize(pright * puv.x + pup * puv.y + pdir * pz);
-				float lit = clamp(dot(pn, normalize(vec3(0.7, 0.45, 0.55))) * 0.9 + 0.15, 0.0, 1.0);
-				float bands = 0.5 + 0.5 * sin(puv.y * 11.0 + sin(puv.x * 3.0) * 0.4);
-				vec3 pcol = mix(vec3(0.09, 0.16, 0.28), vec3(0.24, 0.56, 0.68), bands) * lit;
-				float limb = pow(1.0 - pz, 3.0) * lit;
-				pcol += vec3(0.22, 0.78, 0.88) * limb * 0.65;
-				float mask = smoothstep(1.0, 0.96, r);
-				col = mix(col, pcol, mask * 0.88);
-			} else {
-				vec2 ruv = vec2(puv.x * 0.92 + puv.y * 0.38, -puv.x * 0.38 + puv.y * 0.92);
-				float rr = length(vec2(ruv.x * 0.52, ruv.y * 2.4));
-				float ring = smoothstep(0.68, 0.76, rr) * smoothstep(1.18, 1.05, rr);
-				float gap = 1.0 - 0.55 * exp(-pow((rr - 0.92) * 18.0, 2.0));
-				col += vec3(0.32, 0.58, 0.72) * ring * gap * 0.28 * smoothstep(0.04, 0.16, up);
+				float ndl = dot(pn, sun_l);
+				float lit = smoothstep(-0.18, 0.85, ndl);
+				float turb = noise2(puv * 6.5 + vec2(0.0, puv.y * 3.0)) * 0.35;
+				float bands = 0.5 + 0.5 * sin(puv.y * 13.0 + turb * 3.8);
+				vec3 day_col = mix(vec3(0.11, 0.22, 0.38), vec3(0.32, 0.68, 0.80), bands);
+				vec3 night_col = vec3(0.015, 0.025, 0.055);
+				vec3 pcol = mix(night_col, day_col, lit);
+				float limb = pow(1.0 - pz, 3.2) * (0.18 + 0.82 * lit);
+				pcol += vec3(0.25, 0.84, 0.96) * limb * 0.78;
+				float mask = smoothstep(1.0, 0.955, r);
+				col = mix(col, pcol, mask * 0.96);
+			}
+			// Front half of ring (in front of planet)
+			if (ruv.y < 0.0) {
+				col += ring_col * ring_alpha;
+			}
+		}
+		// Companion ice moon near the gas giant
+		vec3 mdir = normalize(vec3(-0.34, 0.50, -0.79));
+		float mang = acos(clamp(dot(dir, mdir), -1.0, 1.0));
+		float mrad = 0.024;
+		if (mang < mrad * 1.15) {
+			vec3 mright = normalize(cross(vec3(0.0, 1.0, 0.0), mdir));
+			vec3 mup = normalize(cross(mdir, mright));
+			vec2 muv = vec2(dot(dir, mright), dot(dir, mup)) / mrad;
+			float mr = length(muv);
+			if (mr < 1.0) {
+				float mz = sqrt(max(0.0, 1.0 - mr * mr));
+				vec3 mn = normalize(mright * muv.x + mup * muv.y + mdir * mz);
+				float mlit = smoothstep(-0.15, 0.8, dot(mn, sun_l));
+				float craters = 0.85 + 0.15 * noise2(muv * 7.0);
+				vec3 mcol = mix(vec3(0.02, 0.03, 0.06), vec3(0.68, 0.82, 0.94) * craters, mlit);
+				col = mix(col, mcol, smoothstep(1.0, 0.9, mr) * 0.95);
 			}
 		}
 	}
+
+	// Sun disk + atmospheric corona
 	if (LIGHT0_ENABLED) {
 		float mu = dot(dir, LIGHT0_DIRECTION);
 		float ang = acos(clamp(mu, -1.0, 1.0));
-		float disk = smoothstep(0.05, 0.02, ang);
-		float halo = exp(-ang * ang / 0.045);
-		float wide = exp(-ang * ang / 0.6) * 0.16;
-		col += LIGHT0_COLOR * min(LIGHT0_ENERGY, 3.0) * (disk * 1.8 + halo * 0.35 + wide);
+		float disk = smoothstep(0.046, 0.018, ang);
+		float halo = exp(-ang * ang / 0.038);
+		float wide = exp(-ang * ang / 0.55) * 0.16;
+		col += LIGHT0_COLOR * min(LIGHT0_ENERGY, 3.0) * (disk * 1.9 + halo * 0.38 + wide);
 	}
 	COLOR = col;
 }
@@ -90,6 +224,14 @@ void sky() {
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
 shader = SubResource("Shader_sky")
+shader_parameter/zenith_top = Color(0.008, 0.015, 0.048, 1)
+shader_parameter/zenith_mid = Color(0.028, 0.062, 0.145, 1)
+shader_parameter/horizon_color = Color(0.14, 0.27, 0.44, 1)
+shader_parameter/dusk_glow = Color(0.3, 0.18, 0.34, 1)
+shader_parameter/aurora_a = Color(0.14, 0.92, 0.68, 1)
+shader_parameter/aurora_b = Color(0.32, 0.42, 0.98, 1)
+shader_parameter/star_amount = 1.0
+shader_parameter/aurora_strength = 0.62
 
 [sub_resource type="Sky" id="Sky_main"]
 sky_material = SubResource("ShaderMaterial_sky")
@@ -97,43 +239,18 @@ sky_material = SubResource("ShaderMaterial_sky")
 [resource]
 background_mode = 2
 sky = SubResource("Sky_main")
-background_energy_multiplier = 1.0
 ambient_light_source = 3
-ambient_light_sky_contribution = 1.0
-ambient_light_energy = 1.0
 reflected_light_source = 2
 tonemap_mode = 2
 tonemap_exposure = 1.05
 tonemap_white = 6.0
 ssr_enabled = true
 ssr_max_steps = 48
-ssr_fade_in = 0.15
-ssr_fade_out = 2.0
 ssao_enabled = true
 ssao_radius = 1.4
 ssao_intensity = 1.8
 ssao_power = 1.4
-ssao_detail = 0.5
 ssao_light_affect = 0.2
-fog_enabled = true
-fog_light_color = Color(0.3, 0.42, 0.72, 1)
-fog_light_energy = 0.7
-fog_sun_amount = 0.4
-fog_sun_scatter = 0.15
-fog_density = 0.003
-fog_sky_affect = 0.35
-fog_aerial_perspective = 0.25
-fog_transmit_enabled = true
-fog_transmit_curve = 0.3
-volumetric_fog_enabled = true
-volumetric_fog_density = 0.018
-volumetric_fog_albedo = Color(0.62, 0.7, 0.92, 1)
-volumetric_fog_emission = Color(0.05, 0.09, 0.22, 1)
-volumetric_fog_emission_energy = 1.0
-volumetric_fog_gi_inject = 0.45
-volumetric_fog_anisotropy = 0.35
-volumetric_fog_length = 96.0
-volumetric_fog_detail_spread = 2.0
 glow_enabled = true
 glow_levels/1 = 0.3
 glow_levels/2 = 0.5
@@ -142,15 +259,24 @@ glow_levels/4 = 1.0
 glow_levels/5 = 0.7
 glow_levels/6 = 0.4
 glow_levels/7 = 0.2
-glow_intensity = 0.85
-glow_strength = 1.0
-glow_bloom = 0.12
-glow_blend_mode = 1
-glow_hdr_threshold = 0.9
-glow_hdr_scale = 2.0
-glow_hdr_luminance_cap = 12.0
 glow_normalized = true
+glow_intensity = 0.85
+glow_bloom = 0.12
+glow_hdr_threshold = 0.9
+fog_enabled = true
+fog_light_color = Color(0.3, 0.42, 0.72, 1)
+fog_light_energy = 0.7
+fog_sun_scatter = 0.15
+fog_density = 0.003
+fog_aerial_perspective = 0.25
+fog_sky_affect = 0.35
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.018
+volumetric_fog_albedo = Color(0.62, 0.7, 0.92, 1)
+volumetric_fog_emission = Color(0.05, 0.09, 0.22, 1)
+volumetric_fog_gi_inject = 0.45
+volumetric_fog_anisotropy = 0.35
+volumetric_fog_length = 96.0
 adjustment_enabled = true
-adjustment_brightness = 1.0
 adjustment_contrast = 1.06
 adjustment_saturation = 1.18

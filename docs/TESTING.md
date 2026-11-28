@@ -21,7 +21,7 @@ Expected:
 [Suite Enemy] ...
 [Suite World] ...
 [Suite Shrine] ...
-=== SUMMARY === Passed: 514 / 514
+=== SUMMARY === Passed: 671 / 671
 Exit code 0 on pass, 1 on fail.
 ```
 
@@ -42,6 +42,8 @@ tests/
   test_visual_fx.gd   # 0.6.0–0.8.0: FX/HUD/viewmodel/muzzle-fire/floating-enemy contracts, living-ground + seamless-terrain contracts, and .tscn comment-poison invariant
   test_settings_panel.gd # 0.6.2 fog toggles/density + auto-apply hook + panel node-name contract (31)
   test_camera_mode.gd # 0.7.0–0.8.1 input/settings/chase camera/pilot model + FP body-hide/camera-seat contracts
+  test_weapons_enemies.gd # 0.10.0: 3-weapon arsenal, projectiles, overheat, adaptive crosshair, weakspots, V2 shields, V3 Interceptor (43)
+  test_loading_and_sky.gd # 0.11.0: seam-free cosmic sky shader, threaded LoadingScreen + phased get_load_steps() discovery (25)
   check_main_menu.gd  # standalone smoke: InputMap + scene loads (NOT in runner — run separately, see below)
   mock_player_for_shrine.gd # helper mock for shrine tests
   README.md           # how to add tests
@@ -79,7 +81,7 @@ func run(ctx):
 3. Note: `check_main_menu.gd` is a **standalone smoke** (`-s res://tests/check_main_menu.gd`) not in `SUITES` — it checks project.godot bindings + scene loads headlessly. Run it separately if you touch InputMap/scenes.
 4. Run `launch.bat test` — new suite appears in output. Keep `run()` synchronous (no `await` unless runner is patched).
 
-### Coverage Goals (current 514 — 10 suites, next: Pause/Menu)
+### Coverage Goals (current 671 — 12 suites, next: Pause/Menu)
 
 - GameState cost formula, max checks, scavenge rounding, level intervals, save JSON keys, signals emission.
 - Player math: caps, jet thrust mult, slope_amount -> downhill, FOV at speed thresholds.
@@ -125,7 +127,7 @@ Menu/scene smoke that does exist:
 "E:\GODOT\Godot_v4.8-dev4_win64_console.exe" --headless --path "E:\GODOT\Tribeslide" -s res://tests/check_main_menu.gd
 ```
 
-Checks InputMap bindings + `main_menu.tscn` / `game.tscn` instantiate. Not part of the 514-count runner (`SUITES`). See `AGENTS.md` §2.
+Checks InputMap bindings + `main_menu.tscn` / `game.tscn` instantiate. Not part of the 525-count runner (`SUITES`). See `AGENTS.md` §2.
 
 ---
 

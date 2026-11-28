@@ -18,9 +18,11 @@ Zero dependencies. Runs via `launch.bat test` or directly:
 | `test_world.gd` | `get_height` determinism, hill/shrine/enemy ranges, scene loads |
 | `test_shrine.gd` | scene constants, heal guards (2⬡/35HP), `is_player_near`, beacon math |
 | `test_game_version.gd` | `config/version` ↔ CHANGELOG latest semver, README/AGENTS grep, parser fixture, no `v0.4` in main_menu |
-| `test_visual_fx.gd` | 0.6.0–0.8.0: FX/HUD/rifle muzzle-path/recoil/tracer/floating-enemy contracts, living-ground + seamless-terrain contracts, world/env wiring greps, `.tscn` comment-poison invariant |
+| `test_visual_fx.gd` | 0.6.0–0.11.1: FX/HUD/rifle muzzle-path/recoil/tracer/floating-enemy contracts, procedural PBR frontier ground + living-ground + seamless-terrain contracts, world/env wiring greps, `.tscn` comment-poison invariant |
 | `test_settings_panel.gd` | 0.6.2: fog toggles/density wiring, `fog_density` default+apply, `node_added` auto-apply hook, preset highlight, panel node-name refresh contract |
 | `test_camera_mode.gd` | 0.7.0–0.8.1: `toggle_camera`/settings persistence, chase-camera collision query, FP body-hide + 0.18 m camera-seat contracts, pilot geometry |
+| `test_weapons_enemies.gd` | 0.10.0–0.11.2: 3-weapon arsenal, independent FP/TP weapon models (`weapon_models.gd`) + refined Repeater, projectiles, overheat venting, adaptive crosshair, enemy weakspots/dodge/shields, V3 Interceptor scene & spawn |
+| `test_loading_and_sky.gd` | 0.11.0: seam-free cosmic skybox shader, threaded `LoadingScreen` + `get_load_steps()` phased discovery protocol |
 | `check_main_menu.gd` | standalone smoke: InputMap + `main_menu`/`game` loads. **Not** in `SUITES` — run via `-s res://tests/check_main_menu.gd` |
 | `mock_player_for_shrine.gd` | minimal Node3D mock for shrine heal test |
 
@@ -80,7 +82,7 @@ var SUITES := [
 [Suite ...]
   -> test_game_state.gd: 48 passed / 48 total
 === SUMMARY ===
-Passed: 514 / 514
+Passed: 525 / 525
 [RESULT] PASS
 ```
 

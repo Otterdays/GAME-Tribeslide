@@ -17,6 +17,117 @@ In-game **PATCH NOTES** (Main Menu) parses this file via `scripts/game_version.g
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-11-28 — Seamless Conforming Hills, Snow-Dusted Crags & Hero Frigate
+
+### Changed
+- `scripts/world.gd` (`generate_terrain` / `_make_hill_mesh`): replaced the 55 vertical-edged `SphereMesh` hill mounds (which produced visible flat pancake rims) with C1-continuous conforming cosine-bell radial domes snapped to `get_height(wx, wz)` with a `-0.18 m` rim tuck, analytic smooth normals, and matching `ConcavePolygonShape3D` trimesh colliders — zero rim seam or dark shadow ring.
+- `scripts/world_props.gd` + `scripts/world.gd`: added world-space snow-dusted basalt shader (`CRAG_SHADER` / `make_crag_material()`) for boulders and `RockField` so upward-facing rock facets catch wind-blown snow; replaced round `CylinderMesh` `IceSheets` with irregular jagged crystalline plates (`make_ice_patch_mesh()`).
+- `scripts/world_props.gd` (`dress_crashed_frigate`): overhauled the `(300, -360)` crashed starship into a 72 m swept-wing Aether Frigate wreck with sloped dorsal spine, multi-tier bridge tower + comm mast + amber beacon, forward prow + mandible fins, swept-back port/starboard wings (port wing intact, starboard wing sheared), triple glowing engine nacelles, fractured tail ribs, and a towering reactor smoke plume.
+- `tests/test_visual_fx.gd`: +8 contracts (`VisualFX: 0.12.2 seamless hills, snow-dusted crags & hero Frigate`). Runner now **671 / 671** (13 suites).
+- `project.godot` `config/version` 0.12.1 → 0.12.2; version headers & test counts (663→671) synced across `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/TESTING.md`.
+
+## [0.12.1] - 2026-11-28 — Sculpted Frontier World Elements
+
+### Added
+- `scripts/world_props.gd`: headless-safe procedural world-element builder (`make_crag_mesh`, `dress_ruin_pillar`, `build_crystal_cluster`, `dress_ice_arch`, `dress_crashed_frigate`).
+- `scripts/shrine.gd`: `_dress_shrine()` upgrades every Aether Shrine with a stepped octagonal pedestal, 3 orbiting obsidian-and-emerald obelisk fins (`ObeliskRing`), and a 65 m translucent `SkyBeam` landmark pillar readable across the 1800 m frontier.
+- `tests/test_visual_fx.gd`: +12 contracts (`VisualFX: 0.12.1 sculpted frontier world elements`) covering `WorldProps` builders, `world.gd` integration, and `shrine.gd` architecture. Runner now **663 / 663** (13 suites).
+
+### Changed
+- `scripts/world.gd`: replaced smooth sphere boulders, `RockField`, `HillRubble`, and `PebbleField` with flat-faceted angular basalt crags (`WorldProps.make_crag_mesh`); dressed ruin pillars with stepped plinths, cornices, and glowing Aether rune strips; upgraded crystal pickups to multi-shard clusters with emerald collection bursts; dressed all 3 `IceArch` landmarks with crystalline leg buttress spires, hanging icicles, and glacial glow lights; expanded the `(300, -360)` crashed hull into a detailed Aether Frigate wreck (armored prow, bridge & glowing visor, twin glowing engine nacelles, fractured tail ribs, reactor light, and rising smoke plume).
+- `project.godot` `config/version` 0.12.0 → 0.12.1; version headers & test counts (651→663) synced across `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/TESTING.md`.
+
+## [0.12.0] - 2026-11-28 — Slipstream Gates, Tactical Compass & Aether Overlord Boss
+
+### Added
+- `scripts/boost_gate.gd` + `scripts/world.gd` (`spawn_boost_gates`, seed `4040`): **10 Slipstream Boost Gates** — glowing dual-ring magnetic accelerator gates suspended along frontier ski lines (`5.2 m` above terrain, registered in `get_load_steps()`). Flying or skiing through launches you with a `+26 m/s` supersonic surge, restores `+45%` jet energy, triggers a radial plasma shockwave (`FX.slipstream_pop`) + `"boost"` SFX, and builds a 10 s **Slipstream Chain** (`SLIPSTREAM ×2..×4` + bonus cores via `player.apply_slipstream_boost()`).
+- `scripts/enemy_boss.gd` + `scenes/enemy_boss.tscn`: **Aether Overlord (V4 Sector Boss)** (`extends enemy.gd`, groups `enemy` + `boss`, `340 HP`, `110` regenerating shield, `1.85×` crimson-gold chassis). Spawns every `6` drone kills (`world.gd` `boss_kill_interval`) with a vertical orbital warp pillar (`FX.boss_arrival` + `"boss_spawn"` SFX), alternates a **5-bolt radial plasma fan** with a **3-round high-velocity sniper burst**, and awards **+25 CORES**, `+40 HP`, and full jet energy on defeat.
+- `scripts/compass_draw.gd` + `scripts/ui.gd`: **Tactical Frontier Compass** at top-center (`N/NE/E/SE/S/SW/W/NW` + live blips for emerald Shrines, cyan Slipstream Gates, hostile Drones, and pulsing crimson-gold Overlord Boss) plus a live top-screen **Boss Health & Shield Bar** (`BossPanel`) whenever an Overlord is active.
+- `scripts/fx.gd`: `FX.slipstream_pop()`, `FX.boss_arrival()`, and procedural `"boost"` / `"boss_spawn"` SFX.
+- `tests/test_slipstream_boss.gd` (registered in `SUITES`): +29 contracts covering `BoostGate`, `CompassDraw`, `EnemyBoss` scene/stats/groups/comment-poison, FX null-host safety, and Player/World/UI wiring. Runner now **651 / 651** (13 suites).
+
+### Changed
+- `docs/ARSENAL_AND_ENEMIES.md`: added **V4 Aether Overlord** to the canonical enemy roster and revision history.
+- `project.godot` `config/version` 0.11.2 → 0.12.0; version headers & test counts (622→651, 12→13 suites) synced across `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/TESTING.md`, `tests/README.md`.
+
+## [0.11.2] - 2026-11-28 — Independent Weapon Models & Refined Aether Repeater
+
+### Added
+- `scripts/weapon_models.gd`: headless-safe procedural 3D weapon model builder for both first-person and third-person views:
+  - **Aether Spinfusor** (`build_spinfusor`): wide Tribes-style split-fork magnetic launcher housing, glowing emerald acceleration rails, underslung gyroscopic capacitor drum, stabilizer fins, open ring launch sight, heat-reactive side vents, and a **live spinning energy disc** (`SpinfusorDisc`) seated in the open launch channel that chambers a fresh disc after each shot.
+  - **Volt Lance** (`build_railgun`): sleek long-barrel sniper railgun with twin parallel titanium accelerator rails, **5 gold-amber induction coils**, pulsing open plasma core channel (`CoreChannel`), underslung high-voltage battery, dual heat-sink fins, and an elevated precision sniper rail scope.
+- `tests/test_weapons_enemies.gd`: +17 contracts (`Weapons: 0.11.2 independent weapon models & refined Repeater`) covering `WeaponModels.build_spinfusor` / `build_railgun` (FP + TP), refined Repeater scene nodes, and `player.gd` model switching. Runner now **622 / 622** (12 suites).
+
+### Changed
+- `scenes/player.tscn`: refined the original **Aether Repeater** viewmodel with an open reflex holo-sight (`HoloHoodLeft/Right/Top` + glowing `HoloDot`), `MuzzleComp` compensator collar, `UnderLaserBody`/`UnderLaserLens` micro-pod, `GripPommel`, and crisper gunmetal/polymer/cyan material tuning (all existing 0.6.1–0.10.0 node contracts preserved).
+- `scripts/player.gd`: `_init_weapon_models()` + `_apply_active_weapon_model()` swap both first-person and third-person (`BodyRig/ThirdPersonWeapon`) weapon silhouettes on `switch_weapon()`, adjust `Muzzle` / `ThirdPersonMuzzle` barrel offsets and hip/ADS poses per weapon, spin & chamber the Spinfusor disc, pulse the Volt Lance core, and drive heat-vent glow on the active weapon.
+- `project.godot` `config/version` 0.11.1 → 0.11.2; version headers, `docs/ARSENAL_AND_ENEMIES.md`, and test counts (605→622) synced across `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/TESTING.md`, `tests/README.md`.
+
+### Fixed
+- `scripts/fx.gd` (`_despawn`), `scripts/settings_panel.gd`, `scripts/enemy.gd`, `scripts/player.gd`: replaced `SceneTreeTimer` lambda captures with node-bound `create_tween()` callbacks so scene transitions (e.g. Main Menu → Loading Screen → `game.tscn`) and enemy deaths never log `ERROR: Lambda capture at index 0 was freed. Passed "null" instead.`.
+
+## [0.11.1] - 2026-11-28 — Procedural PBR Frontier Ground
+
+### Added
+- `scripts/world.gd`: world-space procedural PBR `TERRAIN_SHADER` + `_make_terrain_material()` shared by `TerrainMesh`, all 55 `Hills` (`hill_mat`), and `EdgeSkirt` — eliminates UV stretching and terrain/mound seams with continuous world-space multi-scale detail:
+  - Wind-carved **sastrugi** snow ripples aligned with the frontier wind `(0.92, 0.38)` and analytic world-space normal perturbation (`surface_height()`).
+  - **Stratified dark slate rock** (`strata_band`) emerging naturally on steep slopes and mound flanks.
+  - Reflective **glacial ice basins** (`ice_mask`, low roughness `0.22`, hairline pressure cracks) catching sky/aurora reflections.
+  - Distance-faded **view-dependent snow micro-sparkle** glints (`sparkle`) and softly pulsing **bioluminescent aether lichen veins** (`vein_color`) in low basins.
+- `scripts/world.gd`: close-range ground micro-scatter (separate `ground_rng` seed `3030`, keeping `2026` & `777` layouts untouched) — `PebbleField` (480 angular ground scree pebbles, `min_r 16.0`, shadows off) and `IceSheets` (140 terrain-aligned glossy basin ice plates, shadows off).
+- `tests/test_visual_fx.gd`: +12 contracts (`VisualFX: 0.11.1 procedural PBR frontier ground`) covering `TERRAIN_SHADER`, `_make_terrain_material()`, shared `hill_mat`, `160×160` mesh, sastrugi/strata/ice/sparkle/veins/normal-perturbation, `PebbleField`, and `IceSheets`. Runner now **605 / 605** (12 suites).
+
+### Changed
+- `scripts/world.gd`: upgraded displaced terrain mesh & trimesh collider from `128×128` → `160×160` (`11.25 m` quad spacing) for smoother ski curves; `_make_hill_mesh()` now blends each mound vertex's own world normal with the underlying terrain slope for seamless crest-to-base integration; added procedural normal maps (`normal_scale`) to boulders, `RockField`, and ruin pillars.
+- `project.godot` `config/version` 0.11.0 → 0.11.1; version headers & test counts (593→605) synced across `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/WORLD.md`, `docs/API.md`, `docs/TESTING.md`, `tests/README.md`.
+
+## [0.11.0] - 2026-11-28 — Seam-Free Cosmic Skybox & Scalable Async Loading Screen
+
+### Added
+- `scripts/loading_screen.gd`: reusable async loading screen (`CanvasLayer` 100, `PROCESS_MODE_ALWAYS`) that eliminates Main Menu freezes when launching into `game.tscn` and scales automatically to any future scenes or heavy systems:
+  - **Stage 1 (0% → 45%):** background threaded `ResourceLoader.load_threaded_request()` with live animated progress bar, spinner, and tactical frontier tips.
+  - **Stage 2 (45% → 100%):** auto-discovers any node implementing `get_load_steps() -> Array` (`{label, weight, fn}`), marks `deferred_load = true` prior to tree entry, and executes one step per rendered frame while simulation is safely paused, then fades smoothly into gameplay.
+- `docs/ARSENAL_AND_ENEMIES.md`: canonical gun & enemy roster tracking stats, mechanics, introduced version, current version (`0.10.0`), and full revision history; linked from `README.md`, `docs/README.md`, `docs/API.md`, and `AGENTS.md` §7.2.
+- `tests/test_loading_and_sky.gd` (registered in `SUITES`): +25 contracts covering the seam-free cosmic sky shader, `LoadingScreen` threaded/phased discovery protocol, `World.get_load_steps()`, and `MainMenu` routing. Runner now **593 / 593** (12 suites).
+
+### Changed
+- `default_env.tres`: overhauled procedural skybox shader — eliminated the vertical `atan(dir.z, dir.x)` aurora wrap seam by switching to plane-projected domain-warped fBM aurora curtains with vertical striations; added 3D seamless galactic nebula dust band, dual-layer twinkling colored starfield, high-altitude horizon cirrus wisps, and upgraded ringed gas giant (turbulent bands, sunlit terminator, Cassini division + ring grooves, front/back ring occlusion, companion ice moon).
+- `scripts/world.gd`: implemented `deferred_load` + `get_load_steps()` (6 weighted phases: terrain, shrines, drones, props, environment scatter, atmosphere/audio) while preserving synchronous direct/headless boot when `deferred_load == false`.
+- `scripts/main_menu.gd`: `SINGLE PLAYER` now routes through `LoadingScreen.transition_to(get_tree(), target)` and disables the button during handoff to prevent double-triggers.
+- `project.godot` `config/version` 0.10.0 → 0.11.0; version headers & test counts (568→593) synced across `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/TESTING.md`, `tests/README.md`.
+
+### Fixed
+- `launch.bat`: stopped clearing `%GODOT%` / `%GODOT_CONSOLE%` env vars before checking them, and replaced hardcoded `E:\GODOT\Godot_v4.8-dev4_win64*.exe` lookup with dynamic `Godot_v4.8*_win64*.exe` discovery across `%PROJECT_DIR%`, `%PROJECT_DIR%\..`, `F:\GODOT`, and `E:\GODOT`.
+
+## [0.10.0] - 2026-11-28 — 3-Weapon Arsenal & Tactical Enemies
+
+### Added
+- `scripts/player.gd` + `scripts/projectile.gd`: **3-weapon Tribes arsenal** switchable via `1` / `2` / `3`, `Q`, or Mouse Wheel (with equip dip animation & per-weapon heat-vent accent):
+  - **1 — Aether Repeater:** rapid-fire hitscan pulse rifle with `1.5×` optic weakspot crits and real overheat venting (`is_overheated` lockout + `2×` rapid cooling hiss).
+  - **2 — Aether Spinfusor:** spinning energy disc launcher (`68 m/s` + `35%` player velocity inheritance, `5.5 m` radial plasma splash, Tribes disc-jump self-impulse, and `BLUE PLATE SPECIAL!` +1 core reward for long/aerial direct hits).
+  - **3 — Volt Lance:** high-precision piercing railgun (pierces up to 2 drones, `2.0×` optic crit, `1.6×` bonus damage vs enemy shields, lingering electric halo beam).
+- `scripts/enemy_v3.gd` + `scenes/enemy_v3.tscn`: new **Interceptor (V3)** fast emerald/gold flanker archetype (`extends enemy.gd`, 75 HP, speed 15.5, periodic turbo flank dashes with particle trails, twin plasma bolts, `VS-XX` callsigns). Wired into `scripts/world.gd` via `@export var enemy_v3_weight := 0.22`.
+- `scripts/fx.gd`: `FX.rail_beam()`, `FX.plasma_burst()`, `FX.shield_hit()`, `FX.crit_number()`, plus procedural SFX fallbacks for `disc`, `rail`, `crit`, `swap`, `overheat`, `shield_break`, `enemy_charge`, and `enemy_shot`.
+- `tests/test_weapons_enemies.gd` (registered in `SUITES`): +43 contracts covering projectiles, 3-weapon arsenal, overheat venting, adaptive crosshair, weakspots, V2 shields, and V3 Interceptor. Runner now **568 / 568** (11 suites).
+
+### Changed
+- `scripts/enemy.gd` + `scripts/enemy_v2.gd`: upgraded drone combat with **dodgeable glowing plasma bolts** (`Projectile`), **predictive aim leading** (`_predict_aim_point`), **reactive lateral dodge jukes** on hit (`_trigger_evade_juke`), **front optic weakspot crits** (`is_weakspot_hit` / `take_weapon_damage`), and a **45-point regenerating energy shield** (`ShieldBubble` + stun on `SHIELD SHATTERED`) on Drone V2.
+- `scripts/ui.gd` + `scripts/crosshair_draw.gd`: `AmmoPanel` adds live `[1] RPT / [2] DISC / [3] LANCE` slot strip, weapon title/subtitle, and `OVERHEATED — VENTING!` alert; crosshair adapts geometry per weapon (4-tick Repeater, disc ring Spinfusor, diamond Lance) and flashes gold on crits.
+- `project.godot` `config/version` 0.9.1 → 0.10.0; version headers & test counts (525→568) synced across `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/CONTROLS.md`, `docs/WORLD.md`, `docs/API.md`, `docs/TESTING.md`, `tests/README.md`.
+
+## [0.9.1] - 2026-11-28 — Soundtracks & Layered Studio SFX
+
+### Added
+- `assets/audio/music_menu.wav` (24 s stereo seamless loop — D minor atmospheric sci-fi frontier synthwave pad, crystalline FM arpeggio, sub-bass heartbeat, stereo ping-pong delay) and `assets/audio/music_game.wav` (31 s / 16-bar 124 BPM stereo seamless loop — sidechained synthwave drums, driving 16th-note cyberpunk bass, soaring frontier lead).
+- 14 layered 32 kHz studio SFX in `assets/audio/` (`sfx_laser`, `sfx_hit`, `sfx_kill`, `sfx_explosion`, `sfx_land`, `sfx_jet`, `sfx_hurt`, `sfx_pickup`, `sfx_ui_hover`, `sfx_ui_click`, `sfx_heal`, `sfx_upgrade`, `sfx_enemy_charge`, `sfx_enemy_shot`).
+- `scripts/soundtrack.gd`: autoload-free looping music player on the `Music` bus (`PROCESS_MODE_ALWAYS`, smooth fade-in, `set_ducked()` pause ducking, headless & null-host safe).
+- `tests/test_visual_fx.gd`: +11 contracts for `soundtrack.gd`, WAV asset presence, and menu/game/pause music wiring. Runner now **525 / 525**.
+
+### Changed
+- `scripts/fx.gd`: `play_sfx()` now loads and caches studio `res://assets/audio/sfx_<kind>.wav` assets first (with procedural fallback).
+- `scripts/main_menu.gd`, `scripts/world.gd`, `scripts/pause_menu.gd`, `scripts/shrine.gd`, `scripts/ui.gd`, `scripts/enemy.gd`, `scripts/enemy_v2.gd`: wired main menu & in-game soundtracks, pause music ducking, UI hover/click SFX, crystal pickup chime, shrine heal shimmer, perk upgrade fanfare, and alien drone charge/shot SFX.
+- `project.godot` `config/version` 0.9.0 → 0.9.1; version headers & test counts (514→525) synced across `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/TESTING.md`, `tests/README.md`.
+
 ## [0.9.0] - 2026-11-28 — Gameplay Feel, Speed Lines & Combat Audio
 
 ### Added
@@ -138,7 +249,25 @@ In-game **PATCH NOTES** (Main Menu) parses this file via `scripts/game_version.g
 
 ### Changed
 - `project.godot` now has `config/version="0.5.5"` (canonical). Menu subtitle `VersionLabel` reads it — no more stale `v0.4`.
-- `docs/CHANGELOG.md` switched to Keep a Changelog headings going forward (`## [Unreleased]` then `## [X.Y.Z] - date — title`). Older 0.5.3-and-below headings kept as-is (parser still reads them).
+- `docs/CHANGELOG.md` switched to Keep a Changelog headings going forward (`## [Unreleased]
+
+## [0.11.0] - 2026-11-28 — Seam-Free Cosmic Skybox & Scalable Async Loading Screen
+
+### Added
+- `scripts/loading_screen.gd`: reusable async loading screen (`CanvasLayer` 100, `PROCESS_MODE_ALWAYS`) that eliminates Main Menu freezes when launching into `game.tscn` and scales automatically to any future scenes or heavy systems:
+  - **Stage 1 (0% → 45%):** background threaded `ResourceLoader.load_threaded_request()` with live animated progress bar, spinner, and tactical frontier tips.
+  - **Stage 2 (45% → 100%):** auto-discovers any node implementing `get_load_steps() -> Array` (`{label, weight, fn}`), marks `deferred_load = true` prior to tree entry, and executes one step per rendered frame while simulation is safely paused, then fades smoothly into gameplay.
+- `docs/ARSENAL_AND_ENEMIES.md`: canonical gun & enemy roster tracking stats, mechanics, introduced version, current version (`0.10.0`), and full revision history; linked from `README.md`, `docs/README.md`, `docs/API.md`, and `AGENTS.md` §7.2.
+- `tests/test_loading_and_sky.gd` (registered in `SUITES`): +25 contracts covering the seam-free cosmic sky shader, `LoadingScreen` threaded/phased discovery protocol, `World.get_load_steps()`, and `MainMenu` routing. Runner now **593 / 593** (12 suites).
+
+### Changed
+- `default_env.tres`: overhauled procedural skybox shader — eliminated the vertical `atan(dir.z, dir.x)` aurora wrap seam by switching to plane-projected domain-warped fBM aurora curtains with vertical striations; added 3D seamless galactic nebula dust band, dual-layer twinkling colored starfield, high-altitude horizon cirrus wisps, and upgraded ringed gas giant (turbulent bands, sunlit terminator, Cassini division + ring grooves, front/back ring occlusion, companion ice moon).
+- `scripts/world.gd`: implemented `deferred_load` + `get_load_steps()` (6 weighted phases: terrain, shrines, drones, props, environment scatter, atmosphere/audio) while preserving synchronous direct/headless boot when `deferred_load == false`.
+- `scripts/main_menu.gd`: `SINGLE PLAYER` now routes through `LoadingScreen.transition_to(get_tree(), target)` and disables the button during handoff to prevent double-triggers.
+- `project.godot` `config/version` 0.10.0 → 0.11.0; version headers & test counts (568→593) synced across `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/TESTING.md`, `tests/README.md`.
+
+### Fixed
+- `launch.bat`: stopped clearing `%GODOT%` / `%GODOT_CONSOLE%` env vars before checking them, and replaced hardcoded `E:\GODOT\Godot_v4.8-dev4_win64*.exe` lookup with dynamic `Godot_v4.8*_win64*.exe` discovery across `%PROJECT_DIR%`, `%PROJECT_DIR%\..`, `F:\GODOT`, and `E:\GODOT`.` then `## [X.Y.Z] - date — title`). Older 0.5.3-and-below headings kept as-is (parser still reads them).
 - `AGENTS.md` §7.5 Version protocol: bump `config/version`, promote Unreleased → `[X.Y.Z]`, never hardcode the menu version.
 
 ## [0.5.4] - 2026-09-02 — Agent Playbook + Docs Accuracy

@@ -2,6 +2,10 @@ extends Control
 
 # MAIN MENU — Entry. Single Player -> game.tscn, Multiplayer placeholder, Settings, Patch Notes, Quit
 
+const FX = preload("res://scripts/fx.gd")
+const Soundtrack = preload("res://scripts/soundtrack.gd")
+const LoadingScreen = preload("res://scripts/loading_screen.gd")
+
 var settings_panel: Panel = null
 var changelog_panel: Panel = null
 var bg_tween: Tween
@@ -12,6 +16,7 @@ func _ready():
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	get_tree().paused = false
 	_start_bg_anim()
+	Soundtrack.play(self, Soundtrack.MENU_TRACK, -6.0, 1.2)
 
 func _build():
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -171,6 +176,8 @@ func _make_btn(txt: String, col: Color) -> Button:
 	b.add_theme_stylebox_override("hover", sbh)
 	b.add_theme_color_override("font_color", Color(1,1,1,0.95))
 	b.add_theme_color_override("font_hover_color", col)
+	b.mouse_entered.connect(func(): FX.play_sfx(self, "ui_hover", randf_range(0.96, 1.06), -12.0))
+	b.pressed.connect(func(): FX.play_sfx(self, "ui_click", 1.0, -7.0))
 	return b
 
 func _start_bg_anim():
@@ -189,8 +196,11 @@ func _on_single():
 	var target = "res://scenes/game.tscn"
 	if not ResourceLoader.exists(target):
 		target = "res://scenes/main.tscn"
+	var btn_single := find_child("BtnSingle", true, false) as Button
+	if btn_single:
+		btn_single.disabled = true
 	print("[MainMenu] Single Player -> ", target)
-	get_tree().change_scene_to_file(target)
+	LoadingScreen.transition_to(get_tree(), target, "DEPLOYING TO AETHER FRONTIER")
 
 func _on_multi():
 	_show_toast("MULTIPLAYER — Frontier sync not yet linked. Coming soon.", Color(1,0.85,0.35))

@@ -1,4 +1,4 @@
-# CONTROLS — Tribeslide 0.9.0
+# CONTROLS — Tribeslide 0.10.0
 
 ## Input Map (project.godot)
 
@@ -12,8 +12,10 @@ Shift     -> ski  (4194325, hold on ground)
 Ctrl      -> crouch (4194326)
 E         -> interact (heal at shrine)
 Tab       -> redeem (perk menu, 4194309)
-LMB (1)   -> shoot (hold 0.085s)
+LMB (1)   -> shoot (active weapon: Repeater / Spinfusor / Volt Lance)
 RMB (2)   -> aim (ADS: viewmodel rises to sight, spread ×0.4, less bob/sway)
+1 / 2 / 3 -> select weapon (1 Aether Repeater, 2 Aether Spinfusor, 3 Volt Lance)
+Q / Wheel -> cycle active weapon (smooth swap animation + adaptive crosshair)
 V         -> toggle_camera (first-person ↔ collision-aware third-person shoulder camera; rebindable; FP hides the pilot body + seats the camera clear of it, 0.8.1)
 Esc       -> ui_cancel — REDEEM close → PAUSE toggle → SETTINGS close / rebinder cancel
 Mouse     -> look (yaw/pitch, via Settings sens 0.2-3.0×0.0022, invert_y, clamp -88..88, active camera)

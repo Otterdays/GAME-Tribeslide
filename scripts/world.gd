@@ -1,15 +1,177 @@
 extends Node3D
 
-# WORLD — procedural open terrain + shrines + enemy spawns (0.7.0 living ground)
-# 0.7.0: the displaced terrain gets per-vertex biome tinting (snow / rock /
-# aether lichen), two wind layers follow the player (snow motes + ground
-# streaks), vegetation sways and pulses in a custom vertex shader, and the
-# detail scatter is denser and biased toward the play space so the frontier
-# no longer reads as desolate.
-# Seamless pass: mound meshes share the terrain's biome tint / noise / normal
-# material, an EdgeSkirt apron hides the map border, vertex AO + a procedural
-# normal map + a second detail noise layer unify the shading, and rim rubble +
-# snow drifts bridge the mound/terrain intersections.
+# WORLD — procedural open terrain + shrines + enemy spawns (0.11.1 PBR frontier ground)
+# 0.7.0–0.8.0: displaced terrain with per-vertex biome tinting (snow / rock /
+# aether lichen), player-following wind layers, swaying vegetation, and
+# center-biased detail scatter + rim rubble/drifts + EdgeSkirt.
+# 0.11.1: world-space procedural PBR TERRAIN_SHADER shared by TerrainMesh,
+# all 55 Hills, and EdgeSkirt — multi-scale wind-carved sastrugi ripples,
+# stratified slope rock, reflective glacial ice basins, view-dependent snow
+# micro-sparkle, pulsing aether lichen veins, and world-space normal relief
+# with zero UV seams; 160×160 terrain resolution + ground scree/ice scatter.
+
+# World-space procedural PBR shader shared by TerrainMesh, Hills, and EdgeSkirt.
+# Evaluates multi-scale noise in world coordinates so terrain, mounds, and edge
+# skirt meet with zero UV seams or texture-scale mismatch.
+const TERRAIN_SHADER := """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+
+uniform vec3 base_tint : source_color = vec3(0.34, 0.39, 0.48);
+uniform vec3 snow_color : source_color = vec3(0.76, 0.84, 0.94);
+uniform vec3 ice_color : source_color = vec3(0.36, 0.66, 0.82);
+uniform vec3 rock_color : source_color = vec3(0.18, 0.21, 0.28);
+uniform vec3 vein_color : source_color = vec3(0.16, 0.92, 0.74);
+uniform float normal_strength : hint_range(0.0, 2.0) = 0.62;
+uniform float sparkle_strength : hint_range(0.0, 2.0) = 0.55;
+uniform float vein_glow : hint_range(0.0, 2.0) = 0.42;
+
+varying vec3 v_world_pos;
+varying vec3 v_world_normal;
+varying vec3 v_color;
+
+float hash2(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 34.23);
+	return fract(p.x * p.y);
+}
+
+float noise2(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float a = hash2(i);
+	float b = hash2(i + vec2(1.0, 0.0));
+	float c = hash2(i + vec2(0.0, 1.0));
+	float d = hash2(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm2(vec2 p) {
+	float v = 0.0;
+	float amp = 0.5;
+	mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+	for (int i = 0; i < 4; i++) {
+		v += amp * noise2(p);
+		p = rot * p * 2.03 + vec2(17.3, 9.1);
+		amp *= 0.5;
+	}
+	return v;
+}
+
+// World-space surface heightfield for analytic normal perturbation
+float surface_height(vec2 xz, float y_pos, float slope, float ice_mask, float micro_fade) {
+	// Wind-carved sastrugi aligned with frontier wind (0.92, 0.38)
+	vec2 wind_uv = vec2(xz.x * 0.92 + xz.y * 0.38, -xz.x * 0.38 + xz.y * 0.92);
+	float drift_warp = noise2(wind_uv * 0.07) * 2.4;
+	float sastrugi = sin(wind_uv.y * 0.62 + drift_warp) * 0.5 + 0.5;
+	sastrugi = pow(sastrugi, 1.6) * noise2(wind_uv * vec2(0.09, 0.28));
+
+	// Geological strata on exposed rock slopes
+	float strata = sin(y_pos * 2.3 + noise2(xz * 0.12) * 3.8) * 0.5 + 0.5;
+	float crag = noise2(xz * 0.55) * 0.6 + strata * 0.4;
+
+	// Crisp micro-grain (faded at distance to prevent aliasing)
+	float micro = (noise2(xz * 3.1) * 0.6 + noise2(xz * 8.4) * 0.4) * micro_fade;
+
+	// Hairline pressure cracks on glacial ice
+	float crack_n = abs(noise2(xz * 0.35 + vec2(3.1, -1.7)) - 0.5) * 2.0;
+	float ice_crack = (1.0 - smoothstep(0.0, 0.06, crack_n)) * 0.45 * micro_fade;
+
+	float snow_h = sastrugi * 0.55 + micro * 0.22;
+	float rock_h = crag * 0.95 + micro * 0.35;
+	float h = mix(snow_h, rock_h, slope);
+	return mix(h, -ice_crack + micro * 0.04, ice_mask);
+}
+
+void vertex() {
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_world_normal = normalize((MODEL_NORMAL_MATRIX * NORMAL));
+	v_color = COLOR.rgb;
+}
+
+void fragment() {
+	vec2 xz = v_world_pos.xz;
+	float y_pos = v_world_pos.y;
+	vec3 wn = normalize(v_world_normal);
+	float cam_dist = length(VERTEX);
+	float micro_fade = 1.0 - smoothstep(18.0, 95.0, cam_dist);
+	float sparkle_fade = 1.0 - smoothstep(10.0, 52.0, cam_dist);
+
+	// Macro & meso noise in world space
+	float macro = fbm2(xz * 0.016);
+	float meso = fbm2(xz * 0.085 + vec2(4.2, -7.1));
+	float grain = noise2(xz * 2.8) * micro_fade;
+
+	// Biome masks from world normal, altitude, and baked vertex biome tint
+	float slope = smoothstep(0.08, 0.42, 1.0 - clamp(wn.y, 0.0, 1.0));
+	float rock_mask = clamp(slope * 1.15 + (meso - 0.52) * 0.45 * smoothstep(0.03, 0.22, 1.0 - wn.y), 0.0, 1.0);
+	float basin_h = smoothstep(4.0, -10.0, y_pos);
+	float ice_mask = smoothstep(0.56, 0.78, macro * 0.75 + basin_h * 0.42) * (1.0 - smoothstep(0.04, 0.20, 1.0 - wn.y));
+	// Lichen mask from baked vertex color green dominance
+	float lichen_mask = smoothstep(0.06, 0.26, v_color.g - v_color.r * 0.92) * (1.0 - rock_mask * 0.8);
+
+	// Wind-swept sastrugi tonal modulation
+	vec2 wind_uv = vec2(xz.x * 0.92 + xz.y * 0.38, -xz.x * 0.38 + xz.y * 0.92);
+	float sastrugi_tone = sin(wind_uv.y * 0.62 + noise2(wind_uv * 0.07) * 2.4) * 0.5 + 0.5;
+	vec3 snow_alb = mix(snow_color * vec3(0.84, 0.90, 1.02), snow_color * 1.08, sastrugi_tone * 0.65 + meso * 0.35);
+	snow_alb *= (0.94 + grain * 0.12);
+
+	// Stratified dark slate rock
+	float strata_band = sin(y_pos * 2.3 + meso * 4.2) * 0.5 + 0.5;
+	vec3 rock_alb = mix(rock_color * 0.72, rock_color * vec3(1.22, 1.26, 1.38), strata_band * 0.65 + grain * 0.35);
+
+	// Glacial ice with subtle pressure lines
+	float crack_line = 1.0 - smoothstep(0.0, 0.055, abs(noise2(xz * 0.35 + vec2(3.1, -1.7)) - 0.5) * 2.0);
+	vec3 ice_alb = mix(ice_color * (0.86 + macro * 0.28), vec3(0.82, 0.96, 1.0), crack_line * 0.55 * micro_fade);
+
+	// Compose albedo and multiply with baked vertex biome tint & laplacian AO
+	vec3 surf = mix(snow_alb, ice_alb, ice_mask);
+	surf = mix(surf, rock_alb, rock_mask);
+	vec3 final_albedo = surf * mix(base_tint * 1.35, v_color * 0.68, 0.78);
+	// Soft snow-crust highlight on high wind-exposed crests
+	float crest = smoothstep(8.0, 20.0, y_pos) * (1.0 - rock_mask) * (1.0 - ice_mask);
+	final_albedo = mix(final_albedo, final_albedo * vec3(1.08, 1.10, 1.14), crest * 0.45);
+
+	// Analytic world-space normal perturbation
+	float eps = mix(0.32, 0.08, micro_fade);
+	float h0 = surface_height(xz, y_pos, rock_mask, ice_mask, micro_fade);
+	float hx = surface_height(xz + vec2(eps, 0.0), y_pos, rock_mask, ice_mask, micro_fade);
+	float hz = surface_height(xz + vec2(0.0, eps), y_pos, rock_mask, ice_mask, micro_fade);
+	vec2 grad = vec2(hx - h0, hz - h0) / eps;
+	float n_amp = normal_strength * mix(0.45, 1.0, micro_fade);
+	vec3 perturb_ws = vec3(-grad.x * n_amp, 0.0, -grad.y * n_amp);
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(perturb_ws, 0.0)).xyz);
+
+	// Per-biome PBR roughness & specular
+	float rough = mix(0.76, 0.22, ice_mask);
+	rough = mix(rough, 0.92, rock_mask);
+	rough = clamp(rough + (meso - 0.5) * 0.12 - grain * 0.06, 0.14, 0.96);
+
+	// View-dependent snow crystal micro-sparkle (sunlit glints near player)
+	float sparkle = 0.0;
+	if (sparkle_fade > 0.01 && sparkle_strength > 0.01) {
+		vec2 cell = floor(xz * 9.5);
+		float h_sp = hash2(cell);
+		if (h_sp > 0.945) {
+			vec3 view_ws = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+			float glint_phase = sin(dot(view_ws, vec3(17.3, 11.7, 23.1)) + h_sp * 95.0);
+			sparkle = pow(max(glint_phase, 0.0), 10.0) * sparkle_fade * (1.0 - rock_mask) * sparkle_strength;
+		}
+	}
+
+	// Subtle bioluminescent aether veins in deep lichen basins
+	float vein_n = abs(fbm2(xz * 0.19 + vec2(-2.4, 5.1)) - 0.5) * 2.0;
+	float veins = (1.0 - smoothstep(0.0, 0.075, vein_n)) * lichen_mask;
+	float pulse = 0.72 + 0.28 * sin(TIME * 1.15 + xz.x * 0.05 + xz.y * 0.04);
+
+	ALBEDO = final_albedo + vec3(0.85, 0.95, 1.0) * sparkle * 0.65;
+	ROUGHNESS = max(0.08, rough - sparkle * 0.5);
+	METALLIC = mix(0.03, 0.12, ice_mask);
+	SPECULAR = mix(0.42, 0.78, ice_mask);
+	EMISSION = vein_color * veins * vein_glow * pulse + vec3(0.75, 0.92, 1.0) * sparkle * 0.45;
+}
+"""
 
 # Sway shader shared by frost fronds + glow reeds. The MultiMesh per-instance
 # color arrives as COLOR (captured into v_tint); the bend weight comes from
@@ -48,6 +210,12 @@ void fragment() {
 }
 """
 
+const FX = preload("res://scripts/fx.gd")
+const Soundtrack = preload("res://scripts/soundtrack.gd")
+const WorldProps = preload("res://scripts/world_props.gd")
+const Pickup = preload("res://scripts/pickup.gd")
+const ArmorSpec = preload("res://scripts/armor_spec.gd")
+
 # biome tints multiply the terrain albedo (vertex_color_use_as_albedo)
 const TERRAIN_SNOW := Color(1.05, 1.08, 1.16)
 const TERRAIN_ROCK := Color(0.50, 0.55, 0.70)
@@ -56,10 +224,17 @@ const TERRAIN_LICHEN := Color(0.62, 1.30, 1.10)
 @export var terrain_size := 1800.0
 @export var enemy_count := 14
 @export var enemy_v2_weight := 0.25
+@export var enemy_v3_weight := 0.22
 @export var shrine_count := 5
+@export var boost_gate_count := 10
+@export var supply_pickup_count := 18
+@export var boss_kill_interval := 6
 
 var player: Node3D
+var kills_since_boss := 0
+var deferred_load := false               # set true by LoadingScreen for phased frame-by-frame init
 var _patch_noise: FastNoiseLite = null   # biome patch noise (seed 4242)
+var _terrain_shader: Shader = null       # lazily built world-space PBR terrain shader
 var _sway_shader: Shader = null          # lazily built, shared by vegetation
 var _wind: GPUParticles3D = null         # drifting snow motes (follows player)
 var _gusts: GPUParticles3D = null        # ground-level wind streak layer
@@ -74,14 +249,48 @@ func _ready():
 	_patch_noise.seed = 4242
 	_patch_noise.frequency = 0.0016
 	_patch_noise.fractal_octaves = 3
-	generate_terrain()
-	spawn_shrines()
-	spawn_enemies()
-	spawn_props()
-	spawn_environment_details()
+	if not deferred_load:
+		for step in get_load_steps():
+			(step["fn"] as Callable).call()
+	# fog + sky setup already via WorldEnvironment in main
+
+## Phased initialization protocol discovered automatically by LoadingScreen (0.11.0).
+func get_load_steps() -> Array:
+	return [
+		{"label": "SHAPING 160×160 TERRAIN & COLLIDERS...", "weight": 3.0, "fn": Callable(self, "generate_terrain")},
+		{"label": "RAISING AETHER SHRINES...", "weight": 0.8, "fn": Callable(self, "spawn_shrines")},
+		{"label": "IGNITING SLIPSTREAM GATES...", "weight": 0.8, "fn": Callable(self, "spawn_boost_gates")},
+		{"label": "DROPPING FRONTIER SUPPLY PODS...", "weight": 0.7, "fn": Callable(self, "spawn_supply_pickups")},
+		{"label": "DEPLOYING DRONE SQUADRONS...", "weight": 1.2, "fn": Callable(self, "spawn_enemies")},
+		{"label": "PLACING RUINS & CRYSTAL CORES...", "weight": 1.0, "fn": Callable(self, "spawn_props")},
+		{"label": "SCATTERING FRONTIER ENVIRONMENT...", "weight": 2.4, "fn": Callable(self, "spawn_environment_details")},
+		{"label": "INITIALIZING ATMOSPHERE & AUDIO...", "weight": 0.8, "fn": Callable(self, "_finish_world_boot")},
+	]
+
+func _finish_world_boot() -> void:
 	spawn_ambient_wind()
 	_lift_player_above_terrain()
-	# fog + sky setup already via WorldEnvironment in main
+	Soundtrack.play(self, Soundtrack.GAME_TRACK, -7.5, 1.4)
+
+## Scatters respawning combat pickups (med-cells, armor cells, overdrive, and 2 armor core caches).
+func spawn_supply_pickups() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5150
+	var kinds := ["medkit", "armor_cell", "overdrive"]
+	for i in supply_pickup_count:
+		var ang := rng.randf_range(0.0, TAU)
+		var dist := rng.randf_range(55.0, terrain_size * 0.42)
+		var px := cos(ang) * dist
+		var pz := sin(ang) * dist
+		var py := get_height(px, pz) + 1.25
+		var p := Pickup.new()
+		p.name = "SupplyPickup_%d" % i
+		add_child(p)
+		if i == 0 or i == 9:
+			var spec := ArmorSpec.get_by_id("quicksilver_mk2" if i == 0 else "vanguard_mk2")
+			p.setup("armor_mod", Vector3(px, py, pz), 60.0, spec)
+		else:
+			p.setup(kinds[i % kinds.size()], Vector3(px, py, pz), 35.0)
 
 func _process(_delta):
 	# keep the wind layers centered on the player so ambience never runs out
@@ -104,7 +313,7 @@ func generate_terrain():
 	# seamless pass (vertex AO, procedural normals, edge skirt, tinted mounds).
 	var terrain := MeshInstance3D.new()
 	terrain.name = "TerrainMesh"
-	var res := 128
+	var res := 160
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(terrain_size, terrain_size)
 	plane.subdivide_width = res
@@ -141,10 +350,11 @@ func generate_terrain():
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	terrain.mesh = am
-	# noise albedo × per-vertex biome tint (helper sets vertex_color_use_as_albedo)
-	# + subtle procedural normal map and a second noise detail layer (0.7.0)
-	terrain.material_override = _make_noise_material(Color(0.30, 0.34, 0.42), 0.96, 0.05, 0.0075, 16.0,
-		Color(0, 0, 0, 0), 0.0, 0.7, true)
+	# 0.11.1: world-space procedural PBR terrain shader (sastrugi snow ripples,
+	# stratified slope rock, reflective glacial ice basins, snow micro-sparkle,
+	# and pulsing aether lichen veins — zero UV seams across terrain/hills/skirt).
+	var terrain_mat := _make_terrain_material()
+	terrain.material_override = terrain_mat
 	add_child(terrain)
 
 	# trimesh collider from the same vertex data
@@ -174,16 +384,12 @@ func generate_terrain():
 	# 0.7.0 seamless horizon: apron ring along all four map edges (visual only)
 	add_child(_build_edge_skirt(terrain.material_override))
 
-	# 55 smooth mounds for extra ski relief — snapped onto the new surface.
-	# 0.7.0 seamless pass: every mound is rebuilt as an ArrayMesh whose vertices
-	# carry the SAME biome tint the terrain has at that spot, and shares the
-	# terrain's noise/normal material style — the intersection ring reads as a
-	# soft snow crest instead of a color seam. Rim data is stored for the
-	# bridging scatter (hill rubble + snow drifts).
+	# 55 smooth conforming cosine-bell hills for silky Tribes ski relief (0.12.2).
+	# Replaces the old SphereMesh pancakes: every vertex conforms to get_height(wx, wz)
+	# and tapers to C1 zero-slope at r = hr, so there is ZERO dark rim or cliff seam.
 	_hill_spots.clear()
 	_hill_radii.clear()
-	var hill_mat := _make_noise_material(Color(0.30, 0.34, 0.42), 0.96, 0.05, 0.0075, 2.5,
-		Color(0, 0, 0, 0), 0.0, 0.55)
+	var hill_mat := terrain_mat
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 1337
 	var half = terrain_size * 0.5
@@ -196,29 +402,23 @@ func generate_terrain():
 		var hh = rng.randf_range(6, 22)
 		var base_y = get_height(hx, hz)
 		var hill = MeshInstance3D.new()
-		var hm := SphereMesh.new()
-		hm.radius = hr
-		hm.height = hh*2
-		hm.radial_segments = 24
-		hm.rings = 12
-		hill.position = Vector3(hx, base_y + hh*0.25 - 1.2, hz)
-		hill.scale.y = 0.55
-		hill.mesh = _make_hill_mesh(hm, hill.position, 0.55)
+		hill.position = Vector3(hx, 0.0, hz)
+		var hill_data := _make_hill_mesh(hx, hz, hr, hh * 0.65)
+		hill.mesh = hill_data["mesh"] as ArrayMesh
 		hill.material_override = hill_mat
 		add_child(hill)
-		_hill_spots.append(hill.position)
+		_hill_spots.append(Vector3(hx, base_y, hz))
 		_hill_radii.append(hr)
 		var hill_body = StaticBody3D.new()
 		hill_body.position = hill.position
 		hill_body.collision_layer = 1
+		hill_body.collision_mask = 0
 		var hs = CollisionShape3D.new()
-		var sph = SphereShape3D.new()
-		sph.radius = hr * 0.92
-		hs.shape = sph
+		var hshape = ConcavePolygonShape3D.new()
+		hshape.set_faces(hill_data["faces"] as PackedVector3Array)
+		hs.shape = hshape
 		hill_body.add_child(hs)
 		add_child(hill_body)
-		# ski-friendly: scale collision to be flatter
-		hill_body.scale = Vector3(1, 0.55, 1)
 
 func get_height(x,z) -> float:
 	# pseudo hills using sin/cos + noise
@@ -278,12 +478,59 @@ func _spawn_one_enemy(at_pos=null):
 	var ene
 	if randf() < enemy_v2_weight:
 		ene = preload("res://scenes/enemy_v2.tscn").instantiate()
+	elif randf() < enemy_v3_weight:
+		ene = preload("res://scenes/enemy_v3.tscn").instantiate()
 	else:
 		ene = preload("res://scenes/enemy.tscn").instantiate()
 	ene.position = pos
 	add_child(ene)
 
+func spawn_boost_gates():
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4040
+	var GateScript := preload("res://scripts/boost_gate.gd")
+	for i in boost_gate_count:
+		var ang: float = (float(i) / float(max(boost_gate_count, 1))) * TAU + rng.randf_range(-0.22, 0.22)
+		var dist: float = rng.randf_range(95.0, 520.0)
+		var gx: float = cos(ang) * dist
+		var gz: float = sin(ang) * dist
+		var gy: float = get_height(gx, gz) + 5.2
+		var gate: Area3D = GateScript.new()
+		gate.name = "SlipstreamGate_%d" % i
+		gate.position = Vector3(gx, gy, gz)
+		# Orient tangent to the frontier ring so players can chain gates around the map
+		gate.rotation.y = ang + PI * 0.5 + rng.randf_range(-0.35, 0.35)
+		add_child(gate)
+
+func spawn_overlord_boss():
+	if not is_inside_tree():
+		return
+	if get_tree().get_nodes_in_group("boss").size() > 0:
+		return
+	var p: Node3D = player if (player and is_instance_valid(player)) else (get_tree().get_first_node_in_group("player") as Node3D)
+	var base_pos := Vector3(0.0, 0.0, -90.0)
+	if p:
+		var fwd: Vector3 = -p.global_transform.basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized() if fwd.length_squared() > 0.001 else Vector3.FORWARD
+		base_pos = p.global_position + fwd * 88.0
+	base_pos.y = get_height(base_pos.x, base_pos.z) + 14.0
+	var boss := preload("res://scenes/enemy_boss.tscn").instantiate()
+	boss.position = base_pos
+	add_child(boss)
+	var root := get_tree().current_scene as Node3D
+	if root:
+		FX.boss_arrival(root, base_pos)
+		FX.play_sfx(root, "boss_spawn", 1.0, -3.5)
+	GameState.emit_signal("message", "⚠ AETHER OVERLORD DETECTED — CHECK COMPASS", Color(1.0, 0.45, 0.18))
+	if p and "hud" in p and p.hud and p.hud.has_method("show_style_callout"):
+		p.hud.show_style_callout("AETHER OVERLORD", "SECTOR BOSS DEPLOYED  •  +25 CORES BOUNTY", Color(1.0, 0.35, 0.18))
+
 func on_enemy_killed(pos):
+	kills_since_boss += 1
+	if kills_since_boss >= boss_kill_interval and get_tree().get_nodes_in_group("boss").size() == 0:
+		kills_since_boss = 0
+		spawn_overlord_boss()
 	# respawn drone elsewhere after delay
 	await get_tree().create_timer(randf_range(7,13)).timeout
 	if not is_inside_tree(): return
@@ -294,7 +541,15 @@ func on_enemy_killed(pos):
 func spawn_props():
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 999
-	# ruins / pillars — weathered tilt, analytically snapped to the terrain
+	# ruins / pillars — weathered tilt, sculpted plinth/cornice + glowing Aether runes (0.12.1)
+	var pillar_mat := _make_noise_material(Color(0.30, 0.32, 0.37), 0.9, 0.04, 0.02, 2.0,
+		Color(0, 0, 0, 0), 0.0, 0.55)
+	var rune_mat := StandardMaterial3D.new()
+	rune_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rune_mat.albedo_color = Color(0.25, 0.95, 0.85)
+	rune_mat.emission_enabled = true
+	rune_mat.emission = Color(0.22, 0.95, 0.82)
+	rune_mat.emission_energy_multiplier = 2.4
 	for i in 35:
 		var x = rng.randf_range(-terrain_size*0.48, terrain_size*0.48)
 		var z = rng.randf_range(-terrain_size*0.48, terrain_size*0.48)
@@ -305,9 +560,10 @@ func spawn_props():
 		var pm := BoxMesh.new()
 		pm.size = Vector3(rng.randf_range(1.8,3.2), h, rng.randf_range(1.8,3.2))
 		pillar.mesh = pm
-		pillar.material_override = _make_noise_material(Color(0.30, 0.32, 0.37), 0.9, 0.04, 0.02, 2.0)
+		pillar.material_override = pillar_mat
 		pillar.rotation = Vector3(rng.randf_range(-0.05, 0.05), rng.randf_range(0, TAU), rng.randf_range(-0.05, 0.05))
 		pillar.position = Vector3(x, y + h*0.5 - 0.35, z)
+		WorldProps.dress_ruin_pillar(pillar, pm.size, pillar_mat, rune_mat, i % 3 == 0)
 		add_child(pillar)
 		var body = StaticBody3D.new()
 		body.position = pillar.position
@@ -342,27 +598,26 @@ func spawn_props():
 		scs.shape = sbox
 		sbody.add_child(scs)
 		add_child(sbody)
-	# crystal pickups for vibe
+	# crystal pickups — multi-shard faceted Aether crystal clusters (0.12.1)
+	var crystal_mat := StandardMaterial3D.new()
+	crystal_mat.emission_enabled = true
+	crystal_mat.emission = Color(0.15, 0.95, 0.6)
+	crystal_mat.emission_energy_multiplier = 2.6
+	crystal_mat.albedo_color = Color(0.3, 1.0, 0.7, 0.88)
+	crystal_mat.roughness = 0.18
+	crystal_mat.metallic = 0.15
+	crystal_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	for i in 50:
 		var x = rng.randf_range(-terrain_size*0.48, terrain_size*0.48)
 		var z = rng.randf_range(-terrain_size*0.48, terrain_size*0.48)
 		if Vector2(x,z).length() < 50: continue
-		var y = get_height(x, z) + 0.6
-		var crystal = MeshInstance3D.new()
-		crystal.mesh = PrismMesh.new()
-		crystal.mesh.size = Vector3(0.6, 1.2, 0.6)
-		var cmat = StandardMaterial3D.new()
-		cmat.emission_enabled = true
-		cmat.emission = Color(0.15,0.95,0.6)
-		cmat.emission_energy_multiplier = 2.5
-		cmat.albedo_color = Color(0.3,1,0.7,0.85)
-		cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		crystal.material_override = cmat
-		crystal.position = Vector3(x,y,z)
-		crystal.rotation.y = rng.randf_range(0,TAU)
+		var y = get_height(x, z) + 0.72
+		var crystal := WorldProps.build_crystal_cluster(crystal_mat)
+		crystal.position = Vector3(x, y, z)
+		crystal.rotation.y = rng.randf_range(0, TAU)
 		add_child(crystal)
-		var tw = create_tween().set_loops()
-		tw.tween_property(crystal, "position:y", y+0.35, 1.2 + rng.randf())
+		var tw = crystal.create_tween().set_loops()
+		tw.tween_property(crystal, "position:y", y + 0.35, 1.2 + rng.randf())
 		tw.tween_property(crystal, "position:y", y, 1.2 + rng.randf())
 		# Make it a core pickup Area
 		var area = Area3D.new()
@@ -380,6 +635,12 @@ func spawn_props():
 			if body.is_in_group("player") and is_instance_valid(crystal):
 				if body.has_method("add_cores"):
 					body.add_cores(2)
+				var root_n := get_tree().current_scene as Node3D
+				if root_n:
+					FX.particle_burst(root_n, crystal.global_position, Vector3.UP, 14,
+						Color(0.3, 1.0, 0.75), Color(0.1, 0.7, 0.9, 0.0),
+						3.0, 8.0, 0.05, 0.12, 0.45, -4.0, 55.0)
+				FX.play_sfx(self, "pickup", randf_range(0.95, 1.08), -6.0)
 				GameState.emit_signal("message", "+2 CORES", Color(0.5,1,0.7))
 				crystal.queue_free()
 				area.queue_free()
@@ -393,20 +654,17 @@ func spawn_environment_details():
 	rng.seed = 2026
 	var half = terrain_size * 0.5
 
-	# --- solid boulders (firefight cover) ---
+	# --- solid boulders (snow-dusted sculpted alpine crags for firefight cover, 0.12.2) ---
+	var boulder_mat := WorldProps.make_crag_material(0.75)
 	for i in 30:
 		var bp := _biased_point(rng, half, 45.0)
 		var bx = bp.x
 		var bz = bp.y
 		var br = rng.randf_range(2.2, 5.5)
+		var bh_scale: float = rng.randf_range(0.52, 0.78)
 		var boulder = MeshInstance3D.new()
-		var bm := SphereMesh.new()
-		bm.radius = br
-		bm.height = br * rng.randf_range(0.9, 1.4)
-		bm.radial_segments = 10
-		bm.rings = 5
-		boulder.mesh = bm
-		boulder.material_override = _make_noise_material(Color(0.26, 0.29, 0.36), 0.92, 0.08, 0.03, 3.0)
+		boulder.mesh = WorldProps.make_crag_mesh(5000 + i, br, bh_scale, 9, 5)
+		boulder.material_override = boulder_mat
 		var by = get_height(bx, bz) + br * 0.25
 		boulder.position = Vector3(bx, by, bz)
 		boulder.rotation = Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0, TAU), rng.randf_range(-0.3, 0.3))
@@ -421,13 +679,9 @@ func spawn_environment_details():
 		bb.add_child(bc)
 		add_child(bb)
 
-	# --- small rock scatter ---
-	var rock_mesh := SphereMesh.new()
-	rock_mesh.radius = 0.6
-	rock_mesh.height = 0.9
-	rock_mesh.radial_segments = 8
-	rock_mesh.rings = 4
-	rock_mesh.material = _make_noise_material(Color(0.24, 0.27, 0.34), 0.93, 0.08, 0.05, 2.0)
+	# --- small rock scatter (snow-dusted faceted crag mesh shared with HillRubble, 0.12.2) ---
+	var rock_mesh := WorldProps.make_crag_mesh(6100, 0.62, 0.76, 8, 4)
+	rock_mesh.surface_set_material(0, WorldProps.make_crag_material(0.58))
 	var rock_mm := _make_multimesh("RockField", rock_mesh, 320)
 	for i in 320:
 		var rp := _biased_point(rng, half, 30.0)
@@ -588,9 +842,10 @@ func spawn_environment_details():
 		arch.mesh = tor
 		arch.material_override = _make_noise_material(Color(0.50, 0.75, 0.95), 0.3, 0.0, 0.04, 2.0, Color(0.35, 0.85, 1.0), 1.0)
 		arch.transform = Transform3D(arch_basis, Vector3(ap.x, ay + 0.8, ap.y))
+		var arch_r: float = (tor.inner_radius + tor.outer_radius) * 0.5
+		WorldProps.dress_ice_arch(arch, arch_r, arch.material_override)
 		add_child(arch)
 		# leg colliders so crashing into an arch leg actually stops you
-		var arch_r: float = (tor.inner_radius + tor.outer_radius) * 0.5
 		for s in [-1.0, 1.0]:
 			var leg_body := StaticBody3D.new()
 			leg_body.collision_layer = 1
@@ -646,6 +901,49 @@ func spawn_environment_details():
 				drift_mm.multimesh.set_instance_transform(i * 3 + k, Transform3D(db, Vector3(dx, get_height(dx, dz) - 0.10, dz)))
 				drift_mm.multimesh.set_instance_color(i * 3 + k, Color(0.85, 0.92, 1.0) * rim_rng.randf_range(0.85, 1.05))
 		add_child(drift_mm)
+
+	# 0.11.1 ground micro-detail: close-range scree pebbles + glossy basin ice
+	# plates (separate rng seed 3030 keeps 2026 & 777 layouts deterministic).
+	var ground_rng := RandomNumberGenerator.new()
+	ground_rng.seed = 3030
+	var pebble_mesh := WorldProps.make_crag_mesh(6200, 0.28, 0.65, 6, 3)
+	pebble_mesh.surface_set_material(0, _make_noise_material(Color(0.26, 0.30, 0.38), 0.9, 0.05, 0.06, 2.0,
+		Color(0, 0, 0, 0), 0.0, 0.45))
+	var pebble_mm := _make_multimesh("PebbleField", pebble_mesh, 480)
+	pebble_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 480:
+		var pp := _biased_point(ground_rng, half, 16.0)
+		var ps := ground_rng.randf_range(0.45, 1.45)
+		var pb := Basis.from_euler(Vector3(
+			ground_rng.randf_range(-0.5, 0.5),
+			ground_rng.randf_range(0.0, TAU),
+			ground_rng.randf_range(-0.5, 0.5)
+		)).scaled(Vector3(ps, ps * ground_rng.randf_range(0.45, 0.85), ps * ground_rng.randf_range(0.7, 1.3)))
+		pebble_mm.multimesh.set_instance_transform(i, Transform3D(pb, Vector3(pp.x, get_height(pp.x, pp.y) + 0.02, pp.y)))
+		pebble_mm.multimesh.set_instance_color(i, Color(0.78, 0.84, 0.96).lerp(Color.WHITE, ground_rng.randf()) * ground_rng.randf_range(0.7, 1.08))
+	add_child(pebble_mm)
+
+	var ice_sheet_mesh := WorldProps.make_ice_patch_mesh(7100, 2.9)
+	ice_sheet_mesh.surface_set_material(0, _make_noise_material(Color(0.48, 0.78, 0.95), 0.18, 0.12, 0.04, 2.5,
+		Color(0.22, 0.65, 0.85), 0.18, 0.35))
+	var ice_mm := _make_multimesh("IceSheets", ice_sheet_mesh, 140)
+	ice_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 140:
+		var ip := _biased_point(ground_rng, half, 24.0)
+		var iy := get_height(ip.x, ip.y)
+		var e_ice := 2.0
+		var n_ice := Vector3(
+			-(get_height(ip.x + e_ice, ip.y) - get_height(ip.x - e_ice, ip.y)),
+			2.0 * e_ice,
+			-(get_height(ip.x, ip.y + e_ice) - get_height(ip.x, ip.y - e_ice))
+		).normalized()
+		var up_rot := Quaternion(Vector3.UP, n_ice)
+		var yaw_rot := Quaternion(Vector3.UP, ground_rng.randf_range(0.0, TAU))
+		var iscale := Vector3(ground_rng.randf_range(0.7, 2.1), 1.0, ground_rng.randf_range(0.7, 2.1))
+		var ib := Basis(up_rot * yaw_rot).scaled(iscale)
+		ice_mm.multimesh.set_instance_transform(i, Transform3D(ib, Vector3(ip.x, iy - 0.03, ip.y)))
+		ice_mm.multimesh.set_instance_color(i, Color(0.76, 0.94, 1.0) * ground_rng.randf_range(0.82, 1.08))
+	add_child(ice_mm)
 
 	# --- half-buried crashed hull landmark ---
 	var hull_x := 300.0
@@ -705,6 +1003,7 @@ func spawn_environment_details():
 	leak.position = hull_main.position + Vector3(4.0, 1.8, 5.6)
 	leak.rotation = hull_main.rotation
 	add_child(leak)
+	WorldProps.dress_crashed_frigate(hull_main, hull_tail, hull_mat)
 
 func _terrain_tint(x: float, z: float, ny: float, ao := 1.0) -> Color:
 	# 0.7.0 biome tint per terrain vertex: snow fields, exposed rock on steep
@@ -723,34 +1022,86 @@ func _terrain_tint(x: float, z: float, ny: float, ao := 1.0) -> Color:
 	col = col.lerp(TERRAIN_LICHEN, moss_f)
 	return col * (0.9 + patch * 0.2) * ao
 
-func _make_hill_mesh(hm: SphereMesh, pos: Vector3, y_scale: float) -> ArrayMesh:
-	# 0.7.0 seamless mounds: bake the terrain's own biome tint (sampled at each
-	# vertex's world XZ, with the terrain's laplacian AO) so a mound blends into
-	# the surface beneath it instead of showing a color seam at the crossing.
-	var arrays := hm.get_mesh_arrays()
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+func _make_hill_mesh(hx: float, hz: float, hr: float, peak_h: float) -> Dictionary:
+	# 0.12.2 conforming cosine-bell dome: every vertex sits at get_height(wx, wz) + peak_h * bell(r/hr),
+	# with C1 zero-slope taper at the rim (tucked 0.18 m under the terrain) — ZERO pancake edge or dark shadow ring.
+	var rings := 10
+	var sectors := 24
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
-	colors.resize(verts.size())
-	var e := 2.0
-	for i in verts.size():
-		var v: Vector3 = verts[i]
-		var wx: float = pos.x + v.x
-		var wz: float = pos.z + v.z
-		var hx_p := get_height(wx + e, wz)
-		var hx_m := get_height(wx - e, wz)
-		var hz_p := get_height(wx, wz + e)
-		var hz_m := get_height(wx, wz - e)
-		var denom := sqrt((hx_p - hx_m) * (hx_p - hx_m) + 4.0 * e * e + (hz_p - hz_m) * (hz_p - hz_m))
-		var ny: float = 1.0
-		if denom > 0.0001:
-			ny = (2.0 * e) / denom
-		var lap: float = hx_p + hx_m + hz_p + hz_m - 4.0 * get_height(wx, wz)
-		var ao: float = clamp(1.0 - lap * 7.0, 0.82, 1.08)
-		colors[i] = _terrain_tint(wx, wz, ny, ao)
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+
+	var sample_y := func(lx: float, lz: float) -> float:
+		var r := sqrt(lx * lx + lz * lz)
+		var t: float = clampf(r / maxf(hr, 0.01), 0.0, 1.0)
+		var bell: float = pow(0.5 * (1.0 + cos(PI * t)), 1.6)
+		var rim_tuck: float = -0.18 * smoothstep(0.88, 1.0, t)
+		return get_height(hx + lx, hz + lz) + peak_h * bell + rim_tuck
+
+	var push_vert := func(lx: float, lz: float) -> void:
+		var wy: float = sample_y.call(lx, lz)
+		var e := 1.6
+		var hxp: float = sample_y.call(lx + e, lz)
+		var hxm: float = sample_y.call(lx - e, lz)
+		var hzp: float = sample_y.call(lx, lz + e)
+		var hzm: float = sample_y.call(lx, lz - e)
+		var n := Vector3(-(hxp - hxm), 2.0 * e, -(hzp - hzm)).normalized()
+		var lap: float = hxp + hxm + hzp + hzm - 4.0 * wy
+		var ao: float = clampf(1.0 - lap * 5.0, 0.85, 1.08)
+		verts.append(Vector3(lx, wy, lz))
+		normals.append(n)
+		colors.append(_terrain_tint(hx + lx, hz + lz, n.y, ao))
+		uvs.append(Vector2((lx / hr) * 0.5 + 0.5, (lz / hr) * 0.5 + 0.5))
+
+	# Center apex (index 0)
+	push_vert.call(0.0, 0.0)
+	for r_i in range(1, rings + 1):
+		var frac := float(r_i) / float(rings)
+		var rad := hr * frac
+		for s_i in sectors:
+			var ang := (float(s_i) / float(sectors)) * TAU
+			push_vert.call(cos(ang) * rad, sin(ang) * rad)
+
+	# Inner fan around apex (CW from +Y = front-facing UP in Godot)
+	for s_i in sectors:
+		var nxt := (s_i + 1) % sectors
+		idx.append(0)
+		idx.append(1 + s_i)
+		idx.append(1 + nxt)
+
+	# Concentric ring quads (CW from +Y = front-facing UP in Godot)
+	for r_i in range(1, rings):
+		var inner_base := 1 + (r_i - 1) * sectors
+		var outer_base := 1 + r_i * sectors
+		for s_i in sectors:
+			var nxt := (s_i + 1) % sectors
+			var i0 := inner_base + s_i
+			var i1 := inner_base + nxt
+			var o0 := outer_base + s_i
+			var o1 := outer_base + nxt
+			idx.append(i0)
+			idx.append(o0)
+			idx.append(o1)
+			idx.append(i0)
+			idx.append(o1)
+			idx.append(i1)
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return am
+	var faces := PackedVector3Array()
+	faces.resize(idx.size())
+	for k in idx.size():
+		faces[k] = verts[idx[k]]
+	return {"mesh": am, "faces": faces}
 
 func _build_edge_skirt(mat: Material) -> MeshInstance3D:
 	# 0.7.0 seamless horizon: an apron ring dropping 45 m along all four map
@@ -911,6 +1262,16 @@ func _soft_dot_texture() -> GradientTexture2D:
 	tex.width = 64
 	tex.height = 64
 	return tex
+
+func _make_terrain_material() -> ShaderMaterial:
+	# 0.11.1: world-space procedural PBR terrain shader shared by TerrainMesh,
+	# all 55 Hills, and EdgeSkirt — zero UV seams, crisp micro-detail & sparkle.
+	if _terrain_shader == null:
+		_terrain_shader = Shader.new()
+		_terrain_shader.code = TERRAIN_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = _terrain_shader
+	return mat
 
 func _make_sway_material(tint: Color, glow: Color, glow_energy: float, sway_amp: float,
 		sway_speed: float, base_half: float, pulse: float, rough := 0.9) -> ShaderMaterial:

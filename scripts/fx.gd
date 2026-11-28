@@ -48,10 +48,10 @@ static func _root(host: Node) -> Node3D:
 static func _despawn(node: Node, delay: float) -> void:
 	if node == null or not node.is_inside_tree():
 		return
-	var t := node.get_tree().create_timer(delay, true, false, true)
-	t.timeout.connect(func():
-		if is_instance_valid(node):
-			node.queue_free())
+	var tw := node.create_tween()
+	tw.set_ignore_time_scale(true)
+	tw.tween_interval(delay)
+	tw.tween_callback(node.queue_free)
 
 static func _flash_mesh(color: Color, energy: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -502,6 +502,213 @@ static func heat_wisp(root: Node3D, pos: Vector3, tint := Color(1.0, 0.65, 0.3))
 		Color(tint.r, tint.g, tint.b, 0.42), Color(0.55, 0.6, 0.68, 0.0),
 		0.45, 1.15, 0.07, 0.16, 0.45, 1.2, 24.0, true)
 
+# --- 0.10.0 multi-weapon & enemy combat FX -----------------------------------
+
+## High-energy piercing railgun beam: bright inner core + wide lingering halo.
+static func rail_beam(root: Node3D, from: Vector3, to: Vector3, color := Color(1.0, 0.88, 0.35),
+		follow_muzzle: Node3D = null) -> void:
+	if root == null:
+		return
+	var dist := from.distance_to(to)
+	if dist < 0.001:
+		return
+	# White-hot inner core
+	tracer(root, from, to, Color(1.0, 0.98, 0.88), 0.032, follow_muzzle)
+	# Outer plasma sleeve that lingers and dissipates
+	var halo := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.height = dist
+	cyl.top_radius = 0.085
+	cyl.bottom_radius = 0.065
+	cyl.radial_segments = 8
+	cyl.rings = 1
+	halo.mesh = cyl
+	var mat := _flash_mesh(color, 6.5)
+	halo.material_override = mat
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(halo)
+	halo.global_position = (from + to) * 0.5
+	var up := Vector3.UP
+	if absf((to - from).normalized().dot(Vector3.UP)) > 0.99:
+		up = Vector3.FORWARD
+	halo.look_at(to, up)
+	halo.rotate_object_local(Vector3.RIGHT, deg_to_rad(90))
+	var tw := halo.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(halo, "scale", Vector3(0.08, 1.0, 0.08), 0.24).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.24)
+	tw.chain().tween_callback(halo.queue_free)
+
+## Radial plasma shockwave for Spinfusor disc impacts and enemy shield breaks.
+static func plasma_burst(root: Node3D, pos: Vector3, radius := 2.4, color := Color(0.25, 0.95, 1.0)) -> void:
+	if root == null:
+		return
+	var sc: float = clampf(radius * 0.42, 0.45, 2.5)
+	var orb := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.48 * sc
+	sm.height = 0.96 * sc
+	sm.radial_segments = 12
+	sm.rings = 6
+	orb.mesh = sm
+	var omat := _flash_mesh(color, 7.5)
+	orb.material_override = omat
+	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(orb)
+	orb.global_position = pos
+	var tw := orb.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(orb, "scale", Vector3(3.8, 3.8, 3.8) * sc, 0.26).set_ease(Tween.EASE_OUT)
+	tw.tween_property(omat, "albedo_color:a", 0.0, 0.26)
+	tw.chain().tween_callback(orb.queue_free)
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.45 * sc
+	tor.outer_radius = 0.09 * sc
+	ring.mesh = tor
+	var rmat := _flash_mesh(color.lerp(Color.WHITE, 0.35), 6.0)
+	ring.material_override = rmat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	ring.global_position = pos
+	ring.rotation = Vector3(PI * 0.5 + randf_range(-0.25, 0.25), randf_range(0.0, TAU), randf_range(-0.25, 0.25))
+	var tw2 := ring.create_tween()
+	tw2.set_parallel(true)
+	tw2.tween_property(ring, "scale", Vector3(4.6, 4.6, 4.6) * sc, 0.28).set_ease(Tween.EASE_OUT)
+	tw2.tween_property(rmat, "albedo_color:a", 0.0, 0.28)
+	tw2.chain().tween_callback(ring.queue_free)
+	particle_burst(root, pos, Vector3.UP, 22,
+		color.lerp(Color.WHITE, 0.4), Color(color.r, color.g, color.b, 0.0),
+		5.0, 14.0, 0.05, 0.12, 0.42, -7.0, 80.0)
+	var l := OmniLight3D.new()
+	l.light_color = color
+	l.light_energy = 5.5 * sc
+	l.omni_range = 10.0 * sc
+	l.shadow_enabled = false
+	root.add_child(l)
+	l.global_position = pos
+	var tw3 := l.create_tween()
+	tw3.tween_property(l, "light_energy", 0.0, 0.28)
+	tw3.tween_callback(l.queue_free)
+
+## Electric shield ripple sparks when hitting a shielded enemy.
+static func shield_hit(root: Node3D, pos: Vector3, normal: Vector3, color := Color(0.55, 0.78, 1.0)) -> void:
+	if root == null:
+		return
+	particle_burst(root, pos, normal, 16,
+		color.lerp(Color.WHITE, 0.35), Color(color.r, color.g, color.b, 0.0),
+		4.5, 11.5, 0.04, 0.09, 0.28, -3.0, 65.0)
+	var l := OmniLight3D.new()
+	l.light_color = color
+	l.light_energy = 2.8
+	l.omni_range = 4.0
+	l.shadow_enabled = false
+	root.add_child(l)
+	l.global_position = pos + normal * 0.15
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", 0.0, 0.12)
+	tw.tween_callback(l.queue_free)
+
+## Highlighted critical hit floating number (larger gold callout).
+static func crit_number(root: Node3D, pos: Vector3, amount: int) -> void:
+	if root == null:
+		return
+	var l := Label3D.new()
+	l.text = "CRIT %d!" % amount
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.font_size = 50
+	l.pixel_size = 0.0052
+	l.outline_size = 12
+	l.outline_modulate = Color(0.12, 0.04, 0.0, 0.92)
+	l.modulate = Color(1.0, 0.88, 0.22)
+	l.no_depth_test = true
+	l.render_priority = 6
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(l)
+	l.global_position = pos + Vector3(randf_range(-0.2, 0.2), 0.45, randf_range(-0.2, 0.2))
+	var start := l.global_position
+	var tw := l.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "global_position", start + Vector3(0, 1.15, 0), 0.78).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, 0.32).set_delay(0.46)
+	tw.chain().tween_callback(l.queue_free)
+
+# --- 0.12.0 slipstream & boss arrival FX -------------------------------------
+
+## Radial cyan-emerald plasma shockwave burst when passing through a Slipstream Gate.
+static func slipstream_pop(root: Node3D, pos: Vector3, dir := Vector3.FORWARD) -> void:
+	if root == null:
+		return
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 1.6
+	tor.outer_radius = 2.0
+	tor.rings = 24
+	tor.ring_segments = 10
+	ring.mesh = tor
+	var rmat := _flash_mesh(Color(0.28, 1.0, 0.85), 7.5)
+	ring.material_override = rmat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	ring.global_position = pos
+	var aim := dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
+	var up := Vector3.UP if absf(aim.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
+	ring.look_at(pos + aim, up)
+	ring.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "scale", Vector3(3.8, 1.0, 3.8), 0.36).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.36)
+	tw.tween_callback(ring.queue_free)
+	particle_burst(root, pos, aim, 20,
+		Color(0.35, 1.0, 0.9), Color(0.1, 0.65, 1.0, 0.0),
+		6.0, 16.0, 0.08, 0.18, 0.45, -1.5, 42.0)
+
+## Dramatic crimson-gold vertical warp pillar + shock ring when an Overlord Boss arrives.
+static func boss_arrival(root: Node3D, pos: Vector3) -> void:
+	if root == null:
+		return
+	var beam := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.9
+	cyl.bottom_radius = 2.6
+	cyl.height = 140.0
+	cyl.radial_segments = 16
+	beam.mesh = cyl
+	var bmat := _flash_mesh(Color(1.0, 0.32, 0.14), 8.5)
+	beam.material_override = bmat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(beam)
+	beam.global_position = pos + Vector3(0.0, 55.0, 0.0)
+	var tw := beam.create_tween()
+	tw.tween_property(beam, "scale", Vector3(0.08, 1.0, 0.08), 0.85).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(bmat, "albedo_color:a", 0.0, 0.85)
+	tw.tween_callback(beam.queue_free)
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 1.4
+	tor.outer_radius = 1.9
+	ring.mesh = tor
+	var rmat := _flash_mesh(Color(1.0, 0.72, 0.18), 7.0)
+	ring.material_override = rmat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	ring.global_position = pos
+	ring.rotation.x = PI * 0.5
+	var tw2 := ring.create_tween()
+	tw2.tween_property(ring, "scale", Vector3(8.5, 8.5, 8.5), 0.7).set_ease(Tween.EASE_OUT)
+	tw2.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.7)
+	tw2.tween_callback(ring.queue_free)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.45, 0.18)
+	l.light_energy = 10.0
+	l.omni_range = 32.0
+	l.shadow_enabled = false
+	root.add_child(l)
+	l.global_position = pos
+	var tw3 := l.create_tween()
+	tw3.tween_property(l, "light_energy", 0.0, 0.75)
+	tw3.tween_callback(l.queue_free)
+
 # --- 0.9.0 procedural combat & movement SFX ----------------------------------
 
 static var _sfx_cache: Dictionary = {}
@@ -513,7 +720,7 @@ static func play_sfx(host: Node, kind: String, pitch_scale := 1.0, volume_db := 
 		return
 	if DisplayServer.get_name() == "headless":
 		return
-	var stream: AudioStreamWAV = _get_sfx_stream(kind)
+	var stream: AudioStream = _get_sfx_stream(kind)
 	if stream == null:
 		return
 	var p := AudioStreamPlayer.new()
@@ -525,20 +732,36 @@ static func play_sfx(host: Node, kind: String, pitch_scale := 1.0, volume_db := 
 	p.play()
 	_despawn(p, 0.65)
 
-static func _get_sfx_stream(kind: String) -> AudioStreamWAV:
+static func _get_sfx_stream(kind: String) -> AudioStream:
 	if _sfx_cache.has(kind):
-		return _sfx_cache[kind] as AudioStreamWAV
+		return _sfx_cache[kind] as AudioStream
+	var asset_path := "res://assets/audio/sfx_%s.wav" % kind
+	if ResourceLoader.exists(asset_path):
+		var loaded := ResourceLoader.load(asset_path)
+		if loaded is AudioStream:
+			_sfx_cache[kind] = loaded
+			return loaded as AudioStream
 	var sr := 22050
 	var dur := 0.14
 	match kind:
 		"laser": dur = 0.10
+		"disc": dur = 0.24
+		"rail": dur = 0.26
 		"hit": dur = 0.065
+		"crit": dur = 0.14
 		"kill": dur = 0.22
 		"explosion": dur = 0.36
 		"land": dur = 0.14
 		"jet": dur = 0.16
 		"hurt": dur = 0.16
 		"pickup": dur = 0.18
+		"swap": dur = 0.09
+		"overheat": dur = 0.28
+		"shield_break": dur = 0.30
+		"enemy_charge": dur = 0.22
+		"enemy_shot": dur = 0.14
+		"boost": dur = 0.34
+		"boss_spawn": dur = 0.55
 		_: return null
 	var count := int(sr * dur)
 	var data := PackedByteArray()
@@ -555,10 +778,22 @@ static func _get_sfx_stream(kind: String) -> AudioStreamWAV:
 				var freq: float = lerpf(1180.0, 290.0, pow(u, 0.6))
 				phase += TAU * freq / float(sr)
 				sample = (sin(phase) * 0.65 + sin(phase * 2.0) * 0.25 + rng.randf_range(-0.15, 0.15)) * env
+			"disc":
+				var freq: float = lerpf(320.0, 95.0, pow(u, 0.55))
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.6 + sin(phase * 2.5) * 0.3 + rng.randf_range(-0.2, 0.2)) * pow(1.0 - u, 1.35)
+			"rail":
+				var freq: float = lerpf(2400.0, 140.0, pow(u, 0.42))
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.55 + sin(phase * 3.0) * 0.25 + rng.randf_range(-0.45, 0.45)) * pow(1.0 - u, 1.45)
 			"hit":
 				var freq: float = lerpf(1650.0, 980.0, u)
 				phase += TAU * freq / float(sr)
 				sample = sin(phase) * pow(1.0 - u, 2.4) * 0.85
+			"crit":
+				var freq: float = 1380.0 if u < 0.42 else 2070.0
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.72 + sin(phase * 1.5) * 0.28) * pow(1.0 - u, 1.5)
 			"kill":
 				var freq: float = 660.0 if u < 0.35 else (990.0 if u < 0.68 else 1320.0)
 				phase += TAU * freq / float(sr)
@@ -585,6 +820,34 @@ static func _get_sfx_stream(kind: String) -> AudioStreamWAV:
 				var freq: float = lerpf(580.0, 1240.0, u)
 				phase += TAU * freq / float(sr)
 				sample = (sin(phase) * 0.75 + sin(phase * 2.0) * 0.2) * pow(1.0 - u, 1.3)
+			"swap":
+				var freq: float = lerpf(420.0, 860.0, u)
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.5 + rng.randf_range(-0.25, 0.25)) * pow(1.0 - u, 2.0)
+			"overheat":
+				var freq: float = lerpf(920.0, 260.0, u)
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.22 + rng.randf_range(-0.78, 0.78)) * sin(u * PI) * 0.85
+			"shield_break":
+				var freq: float = lerpf(1800.0, 190.0, pow(u, 0.65))
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.45 + sin(phase * 2.7) * 0.3 + rng.randf_range(-0.4, 0.4)) * pow(1.0 - u, 1.3)
+			"enemy_charge":
+				var freq: float = lerpf(260.0, 1120.0, u * u)
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.7 + sin(phase * 1.5) * 0.2) * sin(u * PI) * 0.65
+			"boost":
+				var freq: float = lerpf(280.0, 1480.0, pow(u, 0.55))
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.55 + sin(phase * 2.0) * 0.25 + rng.randf_range(-0.35, 0.35)) * sin(u * PI) * 0.9
+			"boss_spawn":
+				var freq: float = lerpf(118.0, 46.0, pow(u, 0.65))
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.65 + sin(phase * 1.5) * 0.35 + sin(phase * 2.0) * 0.2) * pow(1.0 - u, 0.85) * 0.95
+			"enemy_shot":
+				var freq: float = lerpf(780.0, 180.0, pow(u, 0.55))
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.6 + sin(phase * 2.2) * 0.25 + rng.randf_range(-0.2, 0.2)) * env
 		var val := clampi(int(sample * 11000.0), -32767, 32767)
 		data[i * 2] = val & 0xFF
 		data[i * 2 + 1] = (val >> 8) & 0xFF

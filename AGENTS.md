@@ -1,4 +1,4 @@
-# AGENTS.md — Tribeslide: Aether Frontier (0.9.0)
+# AGENTS.md — Tribeslide: Aether Frontier (0.12.2)
 
 > Auto-loaded project instructions. **This file wins** when it conflicts with generic IDE/user rules. Follow **Documentation Maintenance**. Do not skip it.
 
@@ -35,7 +35,7 @@ All via `launch.bat` (logs `launch.log`, writes short `.launch.lock` while runni
 launch.bat              :: interactive menu
 launch.bat play         :: windowed run (lands on Main Menu)
 launch.bat editor       :: Godot editor
-launch.bat test         :: headless tests — 514 tests, exit 0/1 (gate)
+launch.bat test         :: headless tests — 671 tests, exit 0/1 (gate)
 launch.bat check        :: headless --quit import/validate
 launch.bat headless     :: headless run (CI)
 launch.bat docs         :: print/open docs\README.md (GUI start; CI just prints)
@@ -149,7 +149,8 @@ If you think docs need no change, say why in the summary (e.g. "internal rename,
 | **Agent workflow / commands / this file** | `AGENTS.md` + `docs/DEVELOPMENT.md` | `docs/TESTING.md`, `README.md` Run table |
 | **Version bump / Patch Notes / changelog format** | `project.godot` `config/version` + `docs/CHANGELOG.md` (§7.5) | `README.md`, `AGENTS.md`, `tests/test_game_version.gd` |
 | **New/removed scene, script, autoload, bus, env** | `docs/ARCHITECTURE.md` (Directory Map + Scene Graphs + Autoloads) + `docs/README.md` layout | `README.md`, `docs/API.md` |
-| **Gameplay (ski/jet/shoot, speeds, caps, FOV, costs)** | `docs/ARCHITECTURE.md` tunables + `README.md` | `docs/CONTROLS.md`, `docs/PERKS.md`, `docs/WORLD.md` |
+| **Gameplay (ski/jet/shoot, speeds, caps, FOV, costs)** | `docs/ARCHITECTURE.md` tunables + `README.md` | `docs/CONTROLS.md`, `docs/PERKS.md`, `docs/WORLD.md`, `docs/ARSENAL_AND_ENEMIES.md` |
+| **Guns / weapons / enemies (stats, AI, new variants)** | `docs/ARSENAL_AND_ENEMIES.md` (stats + version tracker) + `docs/WORLD.md` | `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/CONTROLS.md` |
 | **Input / bindings / sensitivity / invert / rebind** | `docs/CONTROLS.md` + `docs/SETTINGS.md` | `docs/ARCHITECTURE.md` Input Map |
 | **Settings (Video/Audio/Controls, `settings.cfg`)** | `docs/SETTINGS.md` + `docs/ARCHITECTURE.md` Video table | `docs/CONTROLS.md`, `docs/API.md` |
 | **Menu / Pause / UI / HUD** | `docs/ARCHITECTURE.md` scene graphs + `docs/CONTROLS.md` ESC hierarchy | `docs/API.md`, `README.md` |
@@ -165,7 +166,7 @@ If you think docs need no change, say why in the summary (e.g. "internal rename,
 1. **Patch, don't drift:** root `README.md` = elevator + Run table; `docs/README.md` = full layout. Keep them aligned.
 2. **CHANGELOG always:** Keep a Changelog. While working, bullets go under `## [Unreleased]`. On a version bump, follow **§7.5**. Cite files (e.g. `player.gd:166`).
 3. **Be precise:** paths, scene nodes, bus names, `user://` paths, defaults. Prefer `res://scenes/game.tscn` over "the game scene".
-4. **Version:** canonical number is `project.godot` `application/config/version` (now **0.9.0**). Menu Patch Notes parse `docs/CHANGELOG.md`. Headers on README/AGENTS/ARCHITECTURE should mention it — `test_game_version.gd` greps README + AGENTS.
+4. **Version:** canonical number is `project.godot` `application/config/version` (now **0.12.2**). Menu Patch Notes parse `docs/CHANGELOG.md`. Headers on README/AGENTS/ARCHITECTURE should mention it — `test_game_version.gd` greps README + AGENTS.
 5. **Verify:** `launch.bat check` and `launch.bat test` when relevant. Headless-load menu/game if you touched boot/settings/pause.
 
 ### 7.4 Definition of Done
@@ -215,7 +216,7 @@ Code + tests + docs + changelog in one patch. Runnable: `launch.bat play` → Ma
 | Boot spam `Settings saved` | `settings_panel._refresh_from_settings` must `set_block_signals(true)` |
 | Headless crash on video apply | Guard `get_tree().current_scene == null` in `_apply_video_deferred` |
 | New test never runs | Forgot `SUITES` in `tests/run_tests.gd` |
-| `check_main_menu` not in 514 | Intentional — standalone `-s` smoke only |
+| `check_main_menu` not in 525 | Intentional — standalone `-s` smoke only |
 | Body wraps the first-person view | `_set_camera_mode()` must toggle `body_rig.visible = third` (0.8.1) — hiding only the viewmodel left the 26-node pilot body around the camera. FP camera seats at `z -0.18`; body pose runs third-person only |
 | `launch.bat test` prints `Identifier not found: GameState` / `Settings` | Expected under `-s`: autoloads are not bound when PackedScenes pull `player.gd`/`ui.gd`/`shrine.gd`/`pause_menu.gd`. Suites still PASS (they skip or only check nodes). Do not "fix" with GUT. Instantiate scripts via `load(...).new()`, not autoload names |
 | Version test fails | You bumped docs but not `project.godot` `config/version`, or logged under Unreleased without promoting to `## [X.Y.Z]`, or README/AGENTS omit `X.Y.Z`. See §7.5 |

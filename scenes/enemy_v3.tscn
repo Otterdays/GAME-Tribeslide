@@ -1,0 +1,217 @@
+[gd_scene load_steps=19 format=3 uid="uid://c8k2tribeslide_enemy_v3"]
+
+[ext_resource type="Script" path="res://scripts/enemy_v3.gd" id="1_enemy_v3"]
+[ext_resource type="PackedScene" path="res://scenes/enemy_health_bar.tscn" id="2_health_bar"]
+
+[sub_resource type="SphereShape3D" id="SphereShapeV3"]
+radius = 0.48
+
+[sub_resource type="SphereMesh" id="SphereMeshV3Body"]
+radius = 0.48
+height = 0.96
+
+[sub_resource type="SphereMesh" id="SphereMeshV3Eye"]
+radius = 0.13
+height = 0.26
+
+[sub_resource type="StandardMaterial3D" id="MatBodyV3"]
+albedo_color = Color(0.08, 0.16, 0.14, 1)
+metallic = 0.85
+roughness = 0.25
+emission_enabled = true
+emission = Color(0.15, 0.95, 0.65, 1)
+emission_energy_multiplier = 1.8
+
+[sub_resource type="StandardMaterial3D" id="MatEyeV3"]
+albedo_color = Color(1, 0.9, 0.2, 1)
+emission_enabled = true
+emission = Color(1, 0.88, 0.15, 1)
+emission_energy_multiplier = 4.6
+
+[sub_resource type="TorusMesh" id="TorusV3Ring"]
+inner_radius = 0.56
+outer_radius = 0.64
+ring_segments = 18
+rings = 24
+
+[sub_resource type="CylinderMesh" id="CylV3Pod"]
+top_radius = 0.12
+bottom_radius = 0.07
+height = 0.52
+radial_segments = 10
+
+[sub_resource type="CylinderMesh" id="CylV3Ant"]
+top_radius = 0.01
+bottom_radius = 0.018
+height = 0.36
+radial_segments = 6
+
+[sub_resource type="CylinderMesh" id="CylV3Disc"]
+top_radius = 0.3
+bottom_radius = 0.3
+height = 0.02
+radial_segments = 18
+
+[sub_resource type="SphereMesh" id="SphereV3Halo"]
+radius = 0.22
+height = 0.44
+radial_segments = 12
+rings = 6
+
+[sub_resource type="StandardMaterial3D" id="MatRingV3"]
+albedo_color = Color(0.06, 0.1, 0.1, 1)
+metallic = 0.9
+roughness = 0.22
+emission_enabled = true
+emission = Color(0.2, 1, 0.72, 1)
+emission_energy_multiplier = 1.4
+
+[sub_resource type="StandardMaterial3D" id="MatPodV3"]
+albedo_color = Color(0.1, 0.14, 0.15, 1)
+metallic = 0.88
+roughness = 0.3
+
+[sub_resource type="StandardMaterial3D" id="MatGlowV3"]
+transparency = 1
+shading_mode = 0
+blend_mode = 1
+albedo_color = Color(0.25, 1, 0.72, 0.55)
+emission_enabled = true
+emission = Color(0.25, 1, 0.72, 1)
+emission_energy_multiplier = 2.4
+
+[sub_resource type="StandardMaterial3D" id="MatHaloV3"]
+transparency = 1
+shading_mode = 0
+blend_mode = 1
+albedo_color = Color(1, 0.88, 0.2, 0.2)
+emission_enabled = true
+emission = Color(1, 0.9, 0.25, 1)
+emission_energy_multiplier = 3.2
+
+[sub_resource type="TorusMesh" id="TorusV3Flight"]
+inner_radius = 0.72
+outer_radius = 0.78
+ring_segments = 18
+rings = 22
+
+[sub_resource type="BoxMesh" id="MeshV3Wing"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="MatFlightV3"]
+albedo_color = Color(0.08, 0.32, 0.24, 1)
+metallic = 0.8
+roughness = 0.2
+emission_enabled = true
+emission = Color(0.22, 1, 0.68, 1)
+emission_energy_multiplier = 2.6
+
+[node name="EnemyV3" type="CharacterBody3D" groups=["enemy"]]
+script = ExtResource("1_enemy_v3")
+collision_layer = 4
+collision_mask = 1
+display_name = "INTERCEPTOR"
+max_health = 75.0
+move_speed = 15.5
+hover_height = 4.8
+core_value = 7
+shot_damage = 10.0
+charge_time = 0.38
+callsign_prefix = "VS"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShapeV3")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMeshV3Body")
+material_override = SubResource("MatBodyV3")
+
+[node name="Eye" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.48)
+mesh = SubResource("SphereMeshV3Eye")
+material_override = SubResource("MatEyeV3")
+
+[node name="Light" type="OmniLight3D" parent="Body"]
+light_color = Color(0.25, 1, 0.7, 1)
+light_energy = 1.9
+omni_range = 6.5
+
+[node name="Muzzle" type="Marker3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -0.58)
+
+[node name="Gyro" type="Node3D" parent="Body"]
+
+[node name="RingH" type="MeshInstance3D" parent="Body/Gyro"]
+mesh = SubResource("TorusV3Ring")
+material_override = SubResource("MatRingV3")
+cast_shadow = 0
+
+[node name="RingV" type="MeshInstance3D" parent="Body/Gyro"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, 0)
+mesh = SubResource("TorusV3Ring")
+material_override = SubResource("MatRingV3")
+cast_shadow = 0
+
+[node name="PodL" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(0.94, -0.34, 0, 0.34, 0.94, 0, 0, 0, 1, -0.56, -0.1, 0.08)
+mesh = SubResource("CylV3Pod")
+material_override = SubResource("MatPodV3")
+cast_shadow = 0
+
+[node name="PodR" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(0.94, 0.34, 0, -0.34, 0.94, 0, 0, 0, 1, 0.56, -0.1, 0.08)
+mesh = SubResource("CylV3Pod")
+material_override = SubResource("MatPodV3")
+cast_shadow = 0
+
+[node name="Antenna" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.54, 0.16)
+mesh = SubResource("CylV3Ant")
+material_override = SubResource("MatPodV3")
+cast_shadow = 0
+
+[node name="AntTip" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(0.22, 0, 0, 0, 0.22, 0, 0, 0, 0.22, 0, 0.74, 0.16)
+mesh = SubResource("SphereMeshV3Eye")
+material_override = SubResource("MatGlowV3")
+cast_shadow = 0
+
+[node name="EyeHalo" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.46)
+mesh = SubResource("SphereV3Halo")
+material_override = SubResource("MatHaloV3")
+cast_shadow = 0
+
+[node name="GlowDisc" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.46, 0)
+mesh = SubResource("CylV3Disc")
+material_override = SubResource("MatGlowV3")
+cast_shadow = 0
+
+[node name="FlightHardware" type="Node3D" parent="Body"]
+
+[node name="FlightRing" type="MeshInstance3D" parent="Body/FlightHardware"]
+position = Vector3(0, -0.06, 0)
+mesh = SubResource("TorusV3Flight")
+material_override = SubResource("MatFlightV3")
+cast_shadow = 0
+
+[node name="StabilizerL" type="MeshInstance3D" parent="Body/FlightHardware"]
+position = Vector3(-0.84, 0.04, 0.18)
+rotation = Vector3(0, 0.32, -0.12)
+scale = Vector3(0.92, 0.05, 0.22)
+mesh = SubResource("MeshV3Wing")
+material_override = SubResource("MatFlightV3")
+cast_shadow = 0
+
+[node name="StabilizerR" type="MeshInstance3D" parent="Body/FlightHardware"]
+position = Vector3(0.84, 0.04, 0.18)
+rotation = Vector3(0, -0.32, 0.12)
+scale = Vector3(0.92, 0.05, 0.22)
+mesh = SubResource("MeshV3Wing")
+material_override = SubResource("MatFlightV3")
+cast_shadow = 0
+
+[node name="EnemyHealthBar" parent="." instance=ExtResource("2_health_bar")]
+position = Vector3(0, 1.55, 0)
+display_name = "INTERCEPTOR"
