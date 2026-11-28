@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.12.2** — independent 3D weapon models (refined Aether Repeater, spinning-disc Aether Spinfusor, 5-coil Volt Lance), procedural PBR frontier ground, seam-free cosmic skybox, scalable async loading screen, tactical enemies, custom soundtracks + studio SFX, and third-person pilot camera.
+Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.13.0** — rechargeable Borderlands-style armor cores & magnetic combat pickups (med-cells, armor boosters, overdrive, lootable armor mods), independent 3D weapon models, Slipstream Gates + Tactical Compass + Overlord Boss, sculpted frontier world, seam-free cosmic skybox, and scalable async loading screen.
 
 ## Run
 
@@ -8,7 +8,7 @@ Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.12.2** — inde
 launch.bat          # interactive menu → Single Player wires to game.tscn, Multiplayer = toast (not yet)
 launch.bat play     # windowed (landing on Main Menu)
 launch.bat editor   # Godot editor
-launch.bat test     # headless tests 671 (exit 0/1)
+launch.bat test     # headless tests 701 (exit 0/1)
 launch.bat check    # validate scenes (headless --quit)
 launch.bat headless # headless run (CI)
 launch.bat docs     # open/print docs\README.md

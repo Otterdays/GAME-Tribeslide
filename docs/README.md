@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 / Forward+ v0.12.2**, GDScript, no plugins. **Main Menu → Loading Screen → Single Player, Settings, PATCH NOTES, Pause (ESC)**. 0.12.2 = independent weapon models + refined Repeater; 0.11.1 = procedural PBR frontier ground; 0.11.0 = seam-free cosmic skybox + scalable async loading screen.
+> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 / Forward+ v0.13.0**, GDScript, no plugins. **Main Menu → Loading Screen → Single Player, Settings, PATCH NOTES, Pause (ESC)**. 0.13.0 = rechargeable Borderlands-style armor cores + magnetic combat pickups; 0.12.1 = sculpted frontier world; 0.12.0 = Slipstream Gates, Compass & Overlord Boss.
 
 ## Quick Start
 

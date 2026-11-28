@@ -23,6 +23,7 @@ Zero dependencies. Runs via `launch.bat test` or directly:
 | `test_camera_mode.gd` | 0.7.0–0.8.1: `toggle_camera`/settings persistence, chase-camera collision query, FP body-hide + 0.18 m camera-seat contracts, pilot geometry |
 | `test_weapons_enemies.gd` | 0.10.0–0.11.2: 3-weapon arsenal, independent FP/TP weapon models (`weapon_models.gd`) + refined Repeater, projectiles, overheat venting, adaptive crosshair, enemy weakspots/dodge/shields, V3 Interceptor scene & spawn |
 | `test_loading_and_sky.gd` | 0.11.0: seam-free cosmic skybox shader, threaded `LoadingScreen` + `get_load_steps()` phased discovery protocol |
+| `test_armor_pickups.gd` | 0.13.0: `ArmorSpec` rechargeable armor catalog, magnetic combat `Pickup` drops/world pods, armor HUD & Overdrive buff |
 | `check_main_menu.gd` | standalone smoke: InputMap + `main_menu`/`game` loads. **Not** in `SUITES` — run via `-s res://tests/check_main_menu.gd` |
 | `mock_player_for_shrine.gd` | minimal Node3D mock for shrine heal test |
 

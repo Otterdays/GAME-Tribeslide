@@ -1,4 +1,4 @@
-# AGENTS.md — Tribeslide: Aether Frontier (0.12.2)
+# AGENTS.md — Tribeslide: Aether Frontier (0.13.0)
 
 > Auto-loaded project instructions. **This file wins** when it conflicts with generic IDE/user rules. Follow **Documentation Maintenance**. Do not skip it.
 
@@ -35,7 +35,7 @@ All via `launch.bat` (logs `launch.log`, writes short `.launch.lock` while runni
 launch.bat              :: interactive menu
 launch.bat play         :: windowed run (lands on Main Menu)
 launch.bat editor       :: Godot editor
-launch.bat test         :: headless tests — 671 tests, exit 0/1 (gate)
+launch.bat test         :: headless tests — 701 tests, exit 0/1 (gate)
 launch.bat check        :: headless --quit import/validate
 launch.bat headless     :: headless run (CI)
 launch.bat docs         :: print/open docs\README.md (GUI start; CI just prints)
@@ -166,7 +166,7 @@ If you think docs need no change, say why in the summary (e.g. "internal rename,
 1. **Patch, don't drift:** root `README.md` = elevator + Run table; `docs/README.md` = full layout. Keep them aligned.
 2. **CHANGELOG always:** Keep a Changelog. While working, bullets go under `## [Unreleased]`. On a version bump, follow **§7.5**. Cite files (e.g. `player.gd:166`).
 3. **Be precise:** paths, scene nodes, bus names, `user://` paths, defaults. Prefer `res://scenes/game.tscn` over "the game scene".
-4. **Version:** canonical number is `project.godot` `application/config/version` (now **0.12.2**). Menu Patch Notes parse `docs/CHANGELOG.md`. Headers on README/AGENTS/ARCHITECTURE should mention it — `test_game_version.gd` greps README + AGENTS.
+4. **Version:** canonical number is `project.godot` `application/config/version` (now **0.13.0**). Menu Patch Notes parse `docs/CHANGELOG.md`. Headers on README/AGENTS/ARCHITECTURE should mention it — `test_game_version.gd` greps README + AGENTS.
 5. **Verify:** `launch.bat check` and `launch.bat test` when relevant. Headless-load menu/game if you touched boot/settings/pause.
 
 ### 7.4 Definition of Done

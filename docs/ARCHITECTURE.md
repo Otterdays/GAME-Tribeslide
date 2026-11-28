@@ -1,4 +1,4 @@
-# ARCHITECTURE — Tribeslide 0.12.2 — Independent Weapon Models & Refined Repeater
+# ARCHITECTURE — Tribeslide 0.13.0 — Rechargeable Armor Cores & Combat Pickups
 
 ## Engine & Config
 
@@ -46,6 +46,8 @@ scripts/
   game_state.gd        # Node autoload — cores/perks/save
   player.gd            # CharacterBody3D + first/third camera modes, Settings sens/invert/fov, ADS + camera trauma juice; 0.8.1: FP hides BodyRig; 0.12.2: independent 3D weapon model switching (weapon_models.gd)
   weapon_models.gd     # RefCounted — procedural FP & TP 3D models for Aether Spinfusor (spinning disc) & Volt Lance (5-coil railgun)
+  armor_spec.gd        # RefCounted — Borderlands-ready rechargeable armor/shield core catalog (AEGIS MK-I → TITAN MK-III)
+  pickup.gd            # Area3D — magnetic high-speed combat pickups (medkit, armor_cell, overdrive, armor_mod) with vertical loot beams
   enemy_health_bar.gd  # billboard health-bar renderer; set_health(current, max), set_name_tag(text)
   fx.gd                # static FX library — muzzle/tracer/impact/explosion/debris/damage numbers (no autoload, headless-safe)
   enemy.gd             # drone AI + charge telegraph (exported charge_time 0.55 / shot_damage 12), name-tag callsigns, <40% HP smoke, death explosion

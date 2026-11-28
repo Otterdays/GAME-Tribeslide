@@ -21,7 +21,7 @@ Expected:
 [Suite Enemy] ...
 [Suite World] ...
 [Suite Shrine] ...
-=== SUMMARY === Passed: 671 / 671
+=== SUMMARY === Passed: 701 / 701
 Exit code 0 on pass, 1 on fail.
 ```
 
@@ -44,6 +44,8 @@ tests/
   test_camera_mode.gd # 0.7.0–0.8.1 input/settings/chase camera/pilot model + FP body-hide/camera-seat contracts
   test_weapons_enemies.gd # 0.10.0: 3-weapon arsenal, projectiles, overheat, adaptive crosshair, weakspots, V2 shields, V3 Interceptor (43)
   test_loading_and_sky.gd # 0.11.0: seam-free cosmic sky shader, threaded LoadingScreen + phased get_load_steps() discovery (25)
+  test_slipstream_boss.gd # 0.12.0: Slipstream Gates, Tactical Compass, Overlord Boss (29)
+  test_armor_pickups.gd # 0.13.0: Borderlands-ready ArmorSpec catalog, magnetic Pickups, armor HUD & loot drops (30)
   check_main_menu.gd  # standalone smoke: InputMap + scene loads (NOT in runner — run separately, see below)
   mock_player_for_shrine.gd # helper mock for shrine tests
   README.md           # how to add tests

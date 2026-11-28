@@ -1,6 +1,6 @@
 # ARSENAL & ENEMIES — Tribeslide Version Tracker
 
-> **Current Game Version:** `0.12.0` (`project.godot` `[application] config/version`)  
+> **Current Game Version:** `0.13.0` (`project.godot` `[application] config/version`)  
 > Single source of truth for every player weapon, enemy archetype, their current stats/mechanics, and the exact version each was introduced and last upgraded. Update this file whenever any gun or enemy is added, tuned, or reworked.
 
 ---

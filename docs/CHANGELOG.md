@@ -17,6 +17,25 @@ In-game **PATCH NOTES** (Main Menu) parses this file via `scripts/game_version.g
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-28 — Rechargeable Armor Cores & Combat Pickups
+
+### Added
+- `scripts/armor_spec.gd`: Borderlands-ready rechargeable **Armor / Shield Core** catalog (autoload-free, headless-safe):
+  - Baseline **AEGIS MK-I** (`common`, `60` capacity, `14/s` recharge, `3.6 s` delay) equipped on spawn.
+  - Upgradeable/lootable tiers: **QUICKSILVER MK-II** (`uncommon`, `75` cap / `24/s` / `2.1 s` fast-recharge), **VANGUARD MK-II** (`rare`, `105` cap / `17/s` / `3.2 s` + `24` EMP break nova), and **TITAN MK-III** (`epic`, `140` cap / `25/s` / `2.5 s` + `42` EMP break nova).
+- `scripts/pickup.gd`: magnetic 3D combat pickups (`8 m` pull radius for effortless high-speed skiing collection) with vertical Borderlands-style loot beams:
+  - **MED-CELL** (`medkit`, emerald): `+35 HP` instant field heal (overflows to `+20` armor / `+25` jet energy when full).
+  - **ARMOR CELL** (`armor_cell`, cyan): `+40` armor, immediately clears recharge delay, `+20` jet energy.
+  - **OVERDRIVE** (`overdrive`, gold): `8 s` of `+40%` weapon damage, `50%` less weapon heat, instant overheat vent, `+40` jet energy.
+  - **ARMOR CORE** (`armor_mod`, rarity-colored beam): equips an upgraded rechargeable `ArmorSpec` core on pickup.
+- `tests/test_armor_pickups.gd` (registered in `SUITES`): +30 contracts covering `ArmorSpec` catalog/upgrades, `Pickup` headless setup/layers/loot beam, and Player/HUD/Enemy/World wiring. Runner now **701 / 701** (14 suites).
+
+### Changed
+- `scripts/player.gd`: integrated rechargeable armor absorption before health (`take_damage`), break-nova shockwave (`_trigger_armor_nova`), `equip_armor()`, `apply_combat_pickup()`, and `get_combat_damage_mult()` Overdrive scaling.
+- `scripts/ui.gd`: expanded top-left vitals card with a live rarity-tinted **Armor Bar** (`ARMOR 60 / 60 • AEGIS MK-I ↻` with recharge pulse) above HP and a gold **Overdrive** buff countdown pill (`⚡ OVERDRIVE`).
+- `scripts/enemy.gd` + `scripts/world.gd`: drones drop combat pickups on death (`58%` V1/V3, `85%` V2 with `24%` `armor_mod` chance, guaranteed `armor_mod` + `overdrive` from Aether Overlord Boss); `world.gd` scatters `18` respawning frontier supply pickups (`spawn_supply_pickups`, seed `5150`, registered in `get_load_steps()`, including 2 armor core upgrade caches).
+- `project.godot` `config/version` 0.12.2 → 0.13.0; version headers & test counts (671→701) synced across `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/ARSENAL_AND_ENEMIES.md`, `docs/TESTING.md`, `tests/README.md`.
+
 ## [0.12.2] - 2026-11-28 — Seamless Conforming Hills, Snow-Dusted Crags & Hero Frigate
 
 ### Changed
