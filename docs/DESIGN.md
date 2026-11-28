@@ -40,7 +40,7 @@ func try_trade(): # custom
 Place via `world.gd spawn_shrines()` variant.
 
 ## Biome
-In `world.gd spawn_props()` add noise threshold to pick material color / height. Hills already flat-scaled (`scale.y 0.55`) for ski-ability; keep new geometry ski-friendly (max slope ~35°).
+Ships since 0.7.0: `world.gd _terrain_tint(x, z, ny)` blends snow / rock / aether lichen per terrain vertex from slope + height + patch noise (seed 4242), and scatter density uses `_biased_point(rng, half, min_r)`. Extend those instead of adding parallel systems. Hills stay flat-scaled (`scale.y 0.55`) for ski-ability; keep new geometry ski-friendly (max slope ~35°).
 
 ## Save Compatibility
 `load_game()` uses `.get()` with defaults, so old saves missing new perks start at 0. Always add new keys to `perks` dict before reading save.
@@ -54,5 +54,6 @@ Keep perk count ≤8 for 2-column UI; beyond that increase `grid.columns`.
 
 ## Gun / Weapon — Aether Repeater (Infinite Laser Rifle)
 - `scenes/player.tscn`: Thick layered rifle viewmodel with a widened receiver, stock/cheek rest, energy magazine, trigger guard, top rail and sights, handguard bands, cooling ribs, side armor plates, charging handle, ejection detail, and the original cyan/orange Aether accents. `Muzzle` and `EjectPort` marker paths stay stable for fire FX.
+- `scripts/player.gd` + `scripts/fx.gd`: crosshair aim is confirmed from the first-person `Muzzle`, and the brief beam pulse follows it. Recoil favors a short rearward kick over muzzle climb so the rifle and beam stay visually connected.
 - `scripts/player.gd`: `ammo_current` / `ammo_max` = 9999 (`is_laser`). No ammo drain; heat builds. Muzzle flash purple-cyan, laser trail bright cyan emission.
 - `scripts/ui.gd`: Bottom-right `AmmoPanel` — dark panel with cyan border, "AETHER REPEATER" orange title, diamond icon, count label, and "INFINITE LASER • NO RELOAD" sub-text.

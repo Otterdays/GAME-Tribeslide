@@ -32,6 +32,7 @@ var eye_mat: StandardMaterial3D
 
 @onready var body_mesh: MeshInstance3D = $Body
 @onready var eye: MeshInstance3D = $Body/Eye
+@onready var eye_extra: MeshInstance3D = get_node_or_null("Body/EyeR")
 @onready var gyro: Node3D = $Body/Gyro
 @onready var muzzle: Marker3D = $Body/Muzzle
 @onready var flight_hardware: Node3D = $Body/FlightHardware
@@ -64,6 +65,10 @@ func _ready():
 	if eye and eye.material_override is StandardMaterial3D:
 		eye_mat = (eye.material_override as StandardMaterial3D).duplicate()
 		eye.material_override = eye_mat
+	# twin-eye variants (V2) share the eye material duplicate so one
+	# per-instance charge pulse drives both
+	if eye_extra and eye_mat:
+		eye_extra.material_override = eye_mat
 	# mini-drone asset (alien companion) — 50% weight, orbits every 3s (TAU/3)
 	var has_drone = randf() < 0.5
 	drone_node = null
@@ -99,9 +104,16 @@ func take_damage(amount: float, from_pos = null):
 		var tw = create_tween()
 		tw.tween_property(body_mat, "emission_energy_multiplier", 8.0, 0.04)
 		tw.tween_property(body_mat, "emission_energy_multiplier", 1.6, 0.18)
+	# hit squash-bounce so shots feel tactile on the chassis
+	if body_mesh:
+		body_mesh.scale = Vector3(1.12, 0.88, 1.12)
+		var btw = create_tween()
+		btw.tween_property(body_mesh, "scale", Vector3.ONE, 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	# eye red
 	if eye:
 		eye.scale = Vector3(1.4,1.4,1.4)
+		if eye_extra:
+			eye_extra.scale = Vector3(1.4,1.4,1.4)
 		get_tree().create_timer(0.12).timeout.connect(func(): if eye: eye.scale = Vector3.ONE)
 	if health <= 0:
 		die()
@@ -111,9 +123,11 @@ func die():
 	var player_node = get_tree().get_first_node_in_group("player")
 	if player_node and player_node.has_method("add_cores"):
 		player_node.add_cores(core_value + randi() % 3)
-	# kill marker on the HUD crosshair
+	# kill marker on the HUD crosshair + momentum/streak reward
 	if player_node and "hud" in player_node and player_node.hud and player_node.hud.has_method("hitmarker"):
 		player_node.hud.hitmarker(true)
+	if player_node and player_node.has_method("on_enemy_killed_by_player"):
+		player_node.on_enemy_killed_by_player(global_position)
 	# explosion
 	_spawn_explosion()
 	# notify world to respawn later
@@ -130,6 +144,7 @@ func _spawn_explosion():
 		return
 	FX.explosion(root, global_position, 1.05)
 	FX.debris(root, global_position, 5, 6.5)
+	FX.play_sfx(root, "explosion", randf_range(0.88, 1.12), -4.0)
 
 func _physics_process(delta):
 	if not player or not is_instance_valid(player):
@@ -252,6 +267,8 @@ func _update_telegraph(delta: float):
 	if eye:
 		var es = 1.0 + charge_build * 0.9
 		eye.scale = eye.scale.lerp(Vector3(es, es, es), 12.0 * delta)
+		if eye_extra:
+			eye_extra.scale = eye_extra.scale.lerp(Vector3(es, es, es), 12.0 * delta)
 	# recoil kick decay + forward lean while charging
 	recoil_kick = move_toward(recoil_kick, 0.0, 4.5 * delta)
 	if body_mesh:

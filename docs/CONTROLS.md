@@ -1,4 +1,4 @@
-# CONTROLS — Tribeslide 0.6.1
+# CONTROLS — Tribeslide 0.9.0
 
 ## Input Map (project.godot)
 
@@ -14,8 +14,9 @@ E         -> interact (heal at shrine)
 Tab       -> redeem (perk menu, 4194309)
 LMB (1)   -> shoot (hold 0.085s)
 RMB (2)   -> aim (ADS: viewmodel rises to sight, spread ×0.4, less bob/sway)
+V         -> toggle_camera (first-person ↔ collision-aware third-person shoulder camera; rebindable; FP hides the pilot body + seats the camera clear of it, 0.8.1)
 Esc       -> ui_cancel — REDEEM close → PAUSE toggle → SETTINGS close / rebinder cancel
-Mouse     -> look (yaw/pitch, via Settings sens 0.2-3.0×0.0022, invert_y, clamp -88..88, Head/Camera3D)
+Mouse     -> look (yaw/pitch, via Settings sens 0.2-3.0×0.0022, invert_y, clamp -88..88, active camera)
 ```
 
 > **0.5.3 fix:** `player.gd` movement now `inp.y = move_forward - move_back` (was inverted `back - forward` → W/S backwards). `wish_dir = (fwd * inp.y + right * inp.x).normalized()` so W=+1 forward, S=-1 back.
@@ -42,17 +43,17 @@ Settings `invert_y` flips pitch: `pitch += dy*sens` if invert else `pitch -= dy*
 
 ## Combat, Redeem, UI (0.6.0 juice)
 
-Shoot: `0.085s`, spread `0.008+heat*0.004+speed*0.00018` ×`lerp(1.0,0.4,aim_blend)` (RMB ADS), heat +0.18 decay 1.2 cap 6, dmg `18*damage_mult`, ray 400 mask `0b101`. Juice: heat-tinted muzzle flash, ejected energy cell, tracer, impact spray/scorch decal, floating damage numbers, recoil + trauma camera shake. Landing (fall < -7 m/s) adds camera dip + snow-poof burst.
+Shoot: `0.085s`, spread `0.008+heat*0.004+speed*0.00018` ×`lerp(1.0,0.4,aim_blend)` (RMB ADS), heat +0.18 decay 1.2 cap 6, dmg `18*damage_mult`, ray 400 mask `0b101`. Camera chooses the crosshair target and first-person `Muzzle` confirms an unobstructed route; the 60 ms tracer pulse follows that marker. Juice: heat-tinted muzzle flash, `EjectPort` energy-cell ejection, tracer, impact spray/scorch decal, floating damage numbers, capped rearward recoil + trauma camera shake. Landing (fall < -7 m/s) adds camera dip + snow-poof burst.
 
 HUD: reactive crosshair (spread/heat gaps, ADS ticks, lock-on tint), hit marker (red X + ring on kill), directional damage blip + red vignette heartbeat, heat gauge with state text (VENTING—SLOW FIRE / HEAT RISING / INFINITE•READY), core punch, slide-up message, death slam.
 
 Redeem `Tab` → grid 6 perks, heal `E` at shrine `2 cores→+35HP`, `ui_cancel` closes redeem.
 
-Settings values affect Player `FOV` directly (`Camera3D.fov`), and WorldEnvironment `vol_fog/glow/tonemap_exposure/shadows`.
+Settings values affect Player `FOV` directly on both cameras (`Camera3D.fov`), camera mode startup, and WorldEnvironment `vol_fog/glow/tonemap_exposure/shadows`.
 
 ## Settings Panel Interaction
 
-- Video/Audio sliders `value_changed`→`Settings.set_s` (instant apply+save). Controls rebind: `REBIND`→`PRESS KEY...`→next `InputEventKey`→`InputMap.action_erase/add_event` + `Settings.controls.bindings` dict + `save`, `Mouse` allowed for shoot/aim only. `RESET` uses `InputMap.load_from_project_settings` + `reset_section`.
+- Video/Audio sliders `value_changed`→`Settings.set_s` (instant apply+save). Controls: First/Third Person selector persists `controls.camera_mode`; rebind `toggle_camera` (default V) through `InputMap.action_erase/add_event` + `Settings.controls.bindings` dict + `save`, `Mouse` allowed for shoot/aim only. `RESET` uses `InputMap.load_from_project_settings` + `reset_section`.
 
 ## Tuning constants
 

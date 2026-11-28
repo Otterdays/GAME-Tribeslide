@@ -685,7 +685,7 @@ func _build_controls_tab():
 
 	for action in bindable_actions:
 		var a_lab = Label.new()
-		a_lab.text = action.to_upper()
+		a_lab.text = "THIRD PERSON" if action == "toggle_camera" else action.to_upper()
 		a_lab.custom_minimum_size = Vector2(140, 26)
 		a_lab.add_theme_font_size_override("font_size", 9)
 		a_lab.add_theme_color_override("font_color", TEXT_MAIN)

@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 dev4 / Forward+ v0.6.2**, GDScript, no plugins. **Main Menu → Single Player, Settings, PATCH NOTES, Pause (ESC)**. 0.6.2 = enhanced floating enemies with separate reusable health bars + settings menu polish (fog toggles/density slider); 0.6.1 = thicker Aether Repeater rifle viewmodel; 0.6.0 = visual overhaul (displaced terrain, procedural sky + post-processing, combat juice, reactive HUD).
+> Tribes-like skiing + jetpack + drone combat. **Godot 4.8 / Forward+ v0.9.0**, GDScript, no plugins. **Main Menu → Single Player, Settings, PATCH NOTES, Pause (ESC)**. 0.9.0 = gameplay feel, radial speed lines, jump buffering, momentum/streak kills, procedural SFX, ringed alien sky; 0.8.1 = FP body hide & camera seat; 0.8.0 = living frontier ground, Drone V2/name tags.
 
 ## Quick Start
 
@@ -22,7 +22,7 @@ Godot at `E:\GODOT\Godot_v4.8-dev4_win64*.exe` or `GODOT` env. See `docs/DEVELOP
 
 In-game `ESC` = **Pause** (Resume/Settings/Quit to Menu). `Tab` = Redeem. Pause guards Redeem open and dead.
 
-## Project Layout (0.6.2)
+## Project Layout (0.9.0)
 
 ```
 AGENTS.md           agent playbook (commands, never-rules, version protocol §7.5) — AI read this first
@@ -34,8 +34,9 @@ scenes/main_menu.tscn  main entry (Control, main_menu.gd, banner bg, PATCH NOTES
 scenes/game.tscn       single-player session (Node3D Game: World+Player+UI+Pause) — Single Player target
 scenes/main.tscn       legacy duplicate of game.tscn (fallback)
 scenes/player.tscn       first-person Aether Repeater rifle viewmodel
-scenes/enemy.tscn        floating drone with flight hardware + separate EnemyHealthBar instance
-scenes/enemy_health_bar.tscn  reusable billboard background/fill/label health bar
+scenes/enemy.tscn        floating drone V1 with flight hardware + separate EnemyHealthBar instance
+scenes/enemy_v2.tscn     heavy drone V2 — twin eyes, violet/orange, 3-round burst volley
+scenes/enemy_health_bar.tscn  reusable billboard background/fill/label/name-tag health bar
 scenes/shrine/world.tscn
 scripts/game_version.gd      canonical version + changelog parser (Keep a Changelog)
 scripts/changelog_panel.gd   Patch Notes overlay (780×560, BBCode from docs/CHANGELOG.md)
@@ -44,7 +45,7 @@ scripts/settings_panel.gd    reusable Panel Tab Video/Audio/Controls
 scripts/main_menu.gd         menu logic (banner + dim, Settings + Patch Notes overlays)
 scripts/pause_menu.gd        pause (ALWAYS, ESC, Dim, Settings overlay)
 scripts/fx.gd                shared FX/juice library (muzzle/tracer/impact/explosion/debris/damage numbers, static, headless-safe)
-scripts/game_state/player/enemy/world/shrine/ui/crosshair_draw
+scripts/game_state/player/enemy/world/shrine/ui/crosshair_draw/speed_lines_draw
 docs/ (full suite, CHANGELOG.md is in-game notes source) tests/ (headless)
 ```
 
@@ -56,7 +57,7 @@ Video: Resolution (Windowed only), Window Mode (Windowed/Fullscreen/Borderless),
 
 Audio: Master/Music/SFX 0-100 → `AudioServer` buses + mute.
 
-Controls: Sens 0.2-3.0×, Invert Y, per-action Rebind (InputMap + save to `controls.bindings`), Reset.
+Controls: Sens 0.2-3.0×, Invert Y, First/Third Person mode, `V` third-person toggle rebind, per-action Rebind (InputMap + save to `controls.bindings`), Reset.
 
 All `user://settings.cfg` ConfigFile, instant apply. See `docs/CONTROLS.md`.
 
@@ -67,7 +68,7 @@ All `user://settings.cfg` ConfigFile, instant apply. See `docs/CONTROLS.md`.
 ## Tests
 
 ```bat
-launch.bat test   # headless, 416 tests (run_tests.gd)
+launch.bat test   # headless, 514 tests (run_tests.gd)
 ```
 
 Runner `tests/run_tests.gd` (no plugins). Add `test_*.gd` with `run(ctx)`. Docs `docs/TESTING.md`.

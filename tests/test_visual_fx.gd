@@ -146,6 +146,23 @@ func run(ctx):
 			gun_mesh_count += 1
 	ctx.assert_gte(gun_mesh_count, 20, "rifle viewmodel has layered geometry")
 
+	ctx.suite("VisualFX: muzzle-connected rifle fire contract")
+	var fx_src := _read("res://scripts/fx.gd")
+	ctx.assert_true(player_src.contains("q.from = fire_marker.global_position"),
+		"first-person fire validates the muzzle path to the camera target")
+	ctx.assert_true(player_src.contains("recoil = minf(recoil + 0.6, 0.9)"),
+		"recoil accumulation is capped")
+	ctx.assert_true(player_src.contains("recoil_pitch = minf("),
+		"camera pitch kick is capped")
+	ctx.assert_true(player_src.contains("fire_marker if not is_third_person() else null"),
+		"first-person beam requests muzzle follow while third-person stays static")
+	ctx.assert_true(fx_src.contains("follow_muzzle: Node3D = null"),
+		"tracer accepts an optional muzzle follower")
+	ctx.assert_true(fx_src.contains("follow_muzzle.global_position"),
+		"muzzle-follow tracer refreshes its visible origin")
+	ctx.assert_true(fx_src.contains("pulse.tween_method"),
+		"muzzle-follow tracer is a short-lived animated pulse")
+
 	ctx.suite("VisualFX: floating enemy health bar contract")
 	var enemy_scene_src := _read("res://scenes/enemy.tscn")
 	var health_bar_scene_src := _read("res://scenes/enemy_health_bar.tscn")
@@ -193,6 +210,16 @@ func run(ctx):
 	ctx.assert_true(world_src.contains("IceArch"), "ice arch landmark present")
 	ctx.assert_true(world_src.contains("AetherMoss"), "glow moss scatter present")
 	ctx.assert_true(world_src.contains("FrostSpires"), "spire scatter present")
+	ctx.assert_true(world_src.contains("func _make_hill_mesh("), "mounds rebuild as tinted meshes")
+	ctx.assert_true(world_src.contains("hill_mat"), "mounds share the terrain-style material")
+	ctx.assert_true(world_src.contains("_build_edge_skirt"), "map edge skirt builder")
+	ctx.assert_true(world_src.contains("EdgeSkirt"), "edge skirt node named")
+	ctx.assert_true(world_src.contains("as_normal_map"), "procedural normal-map variation")
+	ctx.assert_true(world_src.contains("detail_enabled"), "noise detail layer present")
+	ctx.assert_true(world_src.contains("_terrain_tint(v.x, v.z, n.y, ao)"), "terrain bakes vertex AO")
+	ctx.assert_true(world_src.contains("_hill_spots"), "mound rim data for bridging scatter")
+	ctx.assert_true(world_src.contains("HillRubble"), "mound rim rubble layer")
+	ctx.assert_true(world_src.contains("SnowDrifts"), "mound rim drift layer")
 
 	ctx.suite("VisualFX: environment + scene wiring")
 	var env_src := _read("res://default_env.tres")
@@ -221,3 +248,30 @@ func run(ctx):
 				poisoned = true
 				break
 		ctx.assert_false(poisoned, "%s free of '#' comment lines" % sc.get_file())
+
+	ctx.suite("VisualFX: 0.9.0 gameplay feel, speed lines & audio")
+	FX.ski_carve_spray(null, Vector3.ZERO, Vector3.FORWARD)
+	FX.heat_wisp(null, Vector3.ZERO)
+	FX.play_sfx(null, "laser")
+	FX.play_sfx(null, "unknown_kind")
+	ctx.assert_true(true, "0.9.0 FX spawners and play_sfx are null-host safe")
+	var sl = load("res://scripts/speed_lines_draw.gd").new()
+	ctx.assert_not_null(sl, "speed_lines_draw instantiates headless")
+	ctx.assert_eq(sl.intensity, 0.0, "speed lines default intensity 0")
+	sl.intensity = 0.65
+	sl.is_skiing = true
+	sl._process(0.1)
+	ctx.assert_gt(sl.phase, 0.0, "speed lines phase advances in _process")
+	sl.free()
+	ctx.assert_true(player_src.contains("jump_buffer_timer"), "player.gd has jump buffering")
+	ctx.assert_true(player_src.contains("var base_fov"), "player.gd preserves Settings base_fov")
+	ctx.assert_true(player_src.contains("look_sway"), "player.gd has mouse-look weapon sway")
+	ctx.assert_true(player_src.contains("func on_enemy_killed_by_player"), "player.gd exposes momentum kill reward hook")
+	ctx.assert_true(player_src.contains("FX.ski_carve_spray"), "player.gd triggers ski carve spray")
+	ctx.assert_true(player_src.contains("FX.heat_wisp"), "player.gd triggers hot-barrel heat wisp")
+	ctx.assert_true(player_src.contains("FX.play_sfx("), "player.gd plays procedural SFX")
+	ctx.assert_true(ui_src.contains("speed_lines_draw.gd"), "ui.gd mounts radial speed lines")
+	ctx.assert_true(ui_src.contains("func show_style_callout"), "ui.gd exposes style callout banner")
+	ctx.assert_true(ui_src.contains("MoveStateLabel"), "ui.gd displays movement state pill")
+	ctx.assert_true(enemy_src.contains("on_enemy_killed_by_player"), "enemy.gd notifies player on kill")
+	ctx.assert_true(env_src.contains("pdir"), "sky shader includes ringed alien planet")

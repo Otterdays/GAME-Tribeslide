@@ -67,6 +67,7 @@ var SUITES := [
 	"res://tests/test_game_state.gd",
 	"res://tests/test_player_math.gd",
 	"res://tests/test_enemy.gd",
+	"res://tests/test_enemy_v2.gd",
 	"res://tests/test_world.gd",
 	"res://tests/test_shrine.gd",
 	"res://tests/test_game_version.gd",

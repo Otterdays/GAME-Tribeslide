@@ -77,7 +77,7 @@ Get-ChildItem scenes, scripts, project.godot -Recurse -File |
 ### Adding a Weapon
 1. Extend `GameState.perk_defs` if tied to overcharge or new perk.
 2. In `player.gd` `_try_shoot`, branch on `weapon_id` for damage/spread/fire_rate.
-3. Visuals: swap `Gun.mesh` or add `MeshInstance3D` child under `Gun`.
+3. Visuals: swap `Gun.mesh` or add `MeshInstance3D` child under `Gun`. Preserve `Muzzle`/`EjectPort`; first-person tracers should use the optional `FX.tracer(..., follow_muzzle)` path so recoil does not disconnect the beam.
 
 ### Adding an Enemy Type
 1. Duplicate `enemy.tscn` → `heavy.tscn`, change `max_health`, `move_speed`, `core_value`.
@@ -86,7 +86,7 @@ Get-ChildItem scenes, scripts, project.godot -Recurse -File |
 4. Reuse `scenes/enemy_health_bar.tscn` for floating health UI; feed it with `set_health(current, max)` from the enemy script instead of coupling health math to HUD.
 
 ### Terrain
-- 0.6.0: `world.gd` builds a 96×96 displaced mesh + matching `ConcavePolygonShape3D` trimesh collider (see `docs/WORLD.md`); hills remain sphere mounds on top. Swap to `HeightMapShape3D` only if you outgrow the trimesh.
+- 0.8.0: `world.gd` builds a 128×128 displaced mesh + matching `ConcavePolygonShape3D` trimesh collider (see `docs/WORLD.md`), biome-tinted with vertex AO (`_terrain_tint`), mounds tinted via `_make_hill_mesh` with rim rubble/drifts, `EdgeSkirt` apron on the border. Swap to `HeightMapShape3D` only if you outgrow the trimesh.
 - Don't enable Gi yet (`gi_mode disabled`) — performance budget covers terrain + detail MultiMeshes + volumetric fog.
 
 ## Export

@@ -17,6 +17,65 @@ In-game **PATCH NOTES** (Main Menu) parses this file via `scripts/game_version.g
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-28 — Gameplay Feel, Speed Lines & Combat Audio
+
+### Added
+- `scripts/speed_lines_draw.gd` + `scripts/ui.gd`: radial cyan/emerald perimeter speed lines (`SpeedLines`) that fade in above 18 m/s (~104 KPH) and react to skiing/jetting; sleek `SpeedBar` + live `MoveStateLabel` (`◢ SKIING`, `◢ MACH CARVING`, `▲ JETPACK THRUST`, `◇ AIRBORNE`) under KPH; pop-in `StyleCallout` banner (`show_style_callout`) for momentum kills and streaks.
+- `scripts/fx.gd`: cached procedural `AudioStreamWAV` synthesizer (`FX.play_sfx(host, kind, pitch_scale, volume_db)` routed to `SFX` bus — `laser`, `hit`, `kill`, `explosion`, `land`, `jet`, `hurt`, `pickup`; headless & null-host safe); `FX.ski_carve_spray()` snow/ice rooster-tail bursts; `FX.heat_wisp()` rising hot-barrel wisps.
+- `scripts/player.gd`: 0.12 s jump buffering (`jump_buffer_timer`) alongside coyote time for crisp hill-lip launches; `on_enemy_killed_by_player()` momentum & kill-streak reward (`AIRSHOT`, `HIGH-SPEED KILL`, `APEX AIRSHOT`, `DOUBLE/TRIPLE/RAMPAGE` with +1/+2 bonus cores and camera punch); tactile mouse-look weapon sway (`look_sway`); ski-carve snow spray + organic jetpack light flicker.
+- `default_env.tres`: procedural ringed alien gas giant with atmospheric limb glow + high-altitude aurora shimmer in the sky shader.
+- `tests/test_visual_fx.gd`: +16 contracts covering 0.9.0 FX/SFX null-host safety, `speed_lines_draw.gd`, jump buffering, `base_fov`, weapon sway, momentum kill rewards, HUD speed lines/callout, and ringed sky planet. Runner now **514 / 514**.
+
+### Changed
+- `scripts/player.gd`: `_apply_camera_fov()` now persists `base_fov` so dynamic speed/ski/jet FOV builds cleanly on top of the user's Settings FOV instead of resetting to 75°.
+- `scripts/fx.gd`: `explosion()` adds a white-hot inner flash core and dynamically tilted shockwave ring.
+- `scripts/enemy.gd`: hits add a brief chassis squash-bounce on `body_mesh`; death notifies `player.on_enemy_killed_by_player()` and plays procedural `explosion` SFX.
+- `scripts/ui.gd`: Jet Energy bar pulses amber/red when <20% while jetting; `AmmoPanel` border warms with weapon heat.
+- `project.godot` `config/version` 0.8.1 → 0.9.0; version headers & test counts (498→514) synced across `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/CONTROLS.md`, `docs/TESTING.md`, `tests/README.md`.
+
+## [0.8.1] - 2026-09-12 — First-Person Body & Camera Fix
+
+### Fixed
+- `scripts/player.gd` `_set_camera_mode()`: first person now hides the whole third-person pilot body (`BodyRig` — chest, helmet/visor, shoulders, backpack, jet pods, core, fins, third-person rifle; 26 nodes) instead of leaving it wrapped around the camera; only the rifle + glove-arm viewmodel (`Head/Camera3D/Gun`) stays visible. The body rig is posed (lean / air stance / crouch squash) only while the chase camera is active.
+- `scripts/player.gd` `_process()`: the first-person camera seats 0.18 m ahead of the body centre (`Vector3(0.0, 0.0, -0.18)` + juice offsets), so it never sits inside body geometry; trauma / land-dip / speed-bob still layer on top.
+
+### Changed
+- `tests/test_camera_mode.gd`: runtime-wiring suite +3 contracts (FP hides `body_rig`, body pose third-person-only, FP camera seat offset). Runner **498 / 498**.
+- `project.godot` `config/version` 0.8.0 → 0.8.1; version headers in `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/CONTROLS.md`, `docs/SETTINGS.md`; counts 495→498 in `docs/TESTING.md` + `tests/README.md`.
+
+## [0.8.0] - 2026-09-12 — Living Frontier Ground, Drone V2 & Enemy Name Tags
+
+### Added
+- `scripts/world.gd` — living-ground pass: `_terrain_tint(x, z, ny, ao)` bakes per-vertex `ARRAY_COLOR` biome tinting (snow / rock on steep walls / teal aether lichen in low noise-rich basins; patch noise seed 4242; laplacian vertex AO) onto the 96→128 subdivided mesh; `spawn_ambient_wind()` runs two world-space wind layers that follow the player (`SnowDrift` 720 motes + `WindGusts` 90 streaks, `fixed_fps 30`); `SWAY_SHADER` + `_make_sway_material()` make frost fronds (792) and glow reeds (120) sway and pulse; `_biased_point()` biases the denser scatter toward the play space (boulders 30, rocks 320, ice shards 150, aether moss 216, wreck plates 70 / beams 34, frost spires 26, 3 collidable glacial ice arches, 8 reed accent lights on moss beds).
+- `scripts/world.gd` — seamless-surface pass: mounds rebuild through `_make_hill_mesh()` carrying the terrain's own biome tint + shared `hill_mat`; `_build_edge_skirt()` adds a 45 m apron ring around the 1800 m border (same material, tint fading to dark); terrain + mounds gain a procedural normal map (`NoiseTexture2D.as_normal_map`) and a remapped second noise detail layer; `HillRubble` (5/mound) + `SnowDrifts` (3/mound) bridge the mound/terrain intersections (rim rng seed 777 — the 2026 layout is untouched).
+- `tests/test_visual_fx.gd` — `VisualFX: living ground contract` suite grows to 27 source contracts (tint / vertex AO / normals / detail layer / edge skirt / wind / sway / moss / spires / arches / rubble / drifts). Runner now **495 / 495** (10 suites).
+- `scripts/enemy_v2.gd` + `scenes/enemy_v2.tscn`: heavy **Drone V2** variant (`extends enemy.gd`, group `enemy`, layer 4, bigger 0.7 sphere). 110 HP, speed 11, hover 7, 16 dmg, 9 cores, 0.7 s telegraph, 1.25× scale, twin-eye violet/orange silhouette, and a 3-round burst volley (`BURST_ROUNDS`) instead of the single shot.
+- `scripts/world.gd`: `@export var enemy_v2_weight := 0.25` — `_spawn_one_enemy()` spawns `enemy_v2.tscn` on a 1-in-4 weighted flip (respawns included; both variants share the `enemy` group, so the 14-drone pool and `on_enemy_killed` logic are unchanged).
+- Enemy **name tags**: `scenes/enemy_health_bar.tscn` gains a billboard `NameTag` Label3D above the bar and `scripts/enemy_health_bar.gd` exposes `set_name_tag(text)`; the percent `Label` is now percent-only. `enemy.gd` generates a per-enemy callsign on spawn (`DRONE VX-42`, V2: `DRONE V2 VK-07`) via new `display_name` / `callsign_prefix` exports.
+- `tests/test_enemy_v2.gd` (registered in `SUITES`): V2 scene/inheritance/stat contracts, world spawn-weight greps, name-tag element + API contracts.
+
+### Changed
+- `scripts/world.gd` — terrain mesh 96×96 → 128×128 (trimesh rebuilt from the same arrays), noise uv scale 12 → 16; existing 2026 detail scatter raised and center-biased; `_make_noise_material()` gains optional `normal_scale` + `detail` layers (existing calls unchanged).
+- `scripts/player.gd` + `scripts/fx.gd`: Aether Repeater fire tune — recoil is now a compact capped rearward impulse, first-person shots confirm the muzzle's path to the camera-selected target, the 60 ms beam pulse follows `Muzzle`, and energy-cell ejection uses `EjectPort`.
+- `project.godot` `config/version` 0.7.0 → 0.8.0; version headers in `README.md`, `AGENTS.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`.
+- Docs aligned to 0.8.0: `docs/WORLD.md` (Terrain / Liveliness / Details / Determinism / Tests), `docs/DESIGN.md` biome contract, `docs/DEVELOPMENT.md` terrain notes, `docs/TESTING.md` + `tests/README.md` (counts 416→495, 10 suites).
+- `scripts/enemy.gd`: `CHARGE_TIME` const and the hardcoded `12` shot damage became `@export var charge_time` / `@export var shot_damage` so variants tune via scene exports; twin-eye variants share the per-instance eye material duplicate (`eye_extra`) so the charge telegraph drives both eyes.
+- `docs/WORLD.md` (Enemies), `docs/ARCHITECTURE.md`, `docs/API.md`, `README.md`, `docs/README.md` document V2 stats, spawn weighting, and name tags.
+
+### Fixed
+- `tests/test_camera_mode.gd`: `toggle_camera defaults to V` assertion only matched `"physical_keycode": 86` (spaced) — Godot serializes `"physical_keycode":86`, so the check failed on a correct `project.godot`; both spellings now accepted.
+
+## [0.7.0] - 2026-09-12 — Third-Person Camera + Pilot
+
+### Added
+- `project.godot` `toggle_camera` action (default physical `V`) with Settings rebind support; `controls.camera_mode` persists First Person / Third Person startup choice.
+- `player.gd` collision-aware over-shoulder `ThirdPersonCamera`, active-camera crosshair/shooting, mode-specific muzzle FX, and camera switching.
+- `scenes/player.tscn` armored pilot presentation: helmet/visor, shoulders, arms, backpack, twin jet pods, glowing core, fins, shadows, and third-person rifle.
+- `tests/test_camera_mode.gd` source contracts for input, settings, camera wiring, crosshair routing, and pilot geometry.
+
+### Changed
+- `docs/CONTROLS.md`, `docs/SETTINGS.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `README.md`, and `docs/README.md` document camera modes and pilot presentation.
+
 ## [0.6.2] - 2026-09-12 — Floating Enemy Readability + Settings Polish
 
 ### Added

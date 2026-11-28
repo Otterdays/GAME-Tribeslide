@@ -147,11 +147,12 @@ static func particle_burst(root: Node3D, pos: Vector3, dir: Vector3, count: int,
 # --- projectiles & impacts ---------------------------------------------------
 
 ## Emissive tracer beam from a to b (laser bolt / enemy shot).
-static func tracer(root: Node3D, from: Vector3, to: Vector3, color: Color, width := 0.03) -> void:
+static func tracer(root: Node3D, from: Vector3, to: Vector3, color: Color, width := 0.03,
+		follow_muzzle: Node3D = null) -> void:
 	if root == null:
 		return
 	var dist := from.distance_to(to)
-	if dist < 0.5:
+	if dist < 0.001:
 		return
 	var beam := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
@@ -170,6 +171,31 @@ static func tracer(root: Node3D, from: Vector3, to: Vector3, color: Color, width
 		up = Vector3.FORWARD
 	beam.look_at(to, up)
 	beam.rotate_object_local(Vector3.RIGHT, deg_to_rad(90))
+	if is_instance_valid(follow_muzzle):
+		# Rebuild the short pulse after player motion: its near end stays on the
+		# barrel, while its far end stays on the actual hit (never sweeps damage).
+		var pulse := beam.create_tween()
+		pulse.tween_method(func(progress: float):
+			if not is_instance_valid(follow_muzzle) or not follow_muzzle.is_inside_tree() or not follow_muzzle.is_visible_in_tree():
+				beam.hide()
+				return
+			var start: Vector3 = follow_muzzle.global_position
+			var direction: Vector3 = to - start
+			if direction.length_squared() < 0.000001:
+				beam.hide()
+				return
+			cyl.height = direction.length()
+			beam.global_position = (start + to) * 0.5
+			var beam_up := Vector3.UP
+			if absf(direction.normalized().dot(beam_up)) > 0.99:
+				beam_up = Vector3.FORWARD
+			beam.look_at(to, beam_up)
+			beam.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+			var radius_scale: float = lerpf(1.0, 0.1, progress)
+			beam.scale = Vector3(radius_scale, 1.0, radius_scale)
+		, 0.0, 1.0, 0.06)
+		pulse.tween_callback(beam.queue_free)
+		return
 	var tw := beam.create_tween()
 	tw.tween_interval(0.045)
 	tw.tween_property(beam, "scale", Vector3(0.1, 1.0, 0.1), 0.08)
@@ -307,7 +333,24 @@ static func explosion(root: Node3D, pos: Vector3, scale := 1.0) -> void:
 	tw.tween_property(blast, "scale", Vector3(5.5, 5.5, 5.5) * scale, 0.34)
 	tw.parallel().tween_property(bmat, "albedo_color:a", 0.0, 0.34)
 	tw.tween_callback(blast.queue_free)
-	# shock ring
+	# white-hot inner flash core (0.9.0)
+	var flash := MeshInstance3D.new()
+	var fsm := SphereMesh.new()
+	fsm.radius = 0.42 * scale
+	fsm.height = 0.84 * scale
+	fsm.radial_segments = 10
+	fsm.rings = 5
+	flash.mesh = fsm
+	var fmat := _flash_mesh(Color(1.0, 0.96, 0.88), 11.0)
+	flash.material_override = fmat
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(flash)
+	flash.global_position = pos
+	var twf := flash.create_tween()
+	twf.tween_property(flash, "scale", Vector3(3.4, 3.4, 3.4) * scale, 0.14)
+	twf.parallel().tween_property(fmat, "albedo_color:a", 0.0, 0.14)
+	twf.tween_callback(flash.queue_free)
+	# shock ring (tilted dynamically)
 	var ring := MeshInstance3D.new()
 	var tor := TorusMesh.new()
 	tor.inner_radius = 0.55 * scale
@@ -318,9 +361,9 @@ static func explosion(root: Node3D, pos: Vector3, scale := 1.0) -> void:
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ring)
 	ring.global_position = pos
-	ring.rotation.x = PI * 0.5
+	ring.rotation = Vector3(PI * 0.5 + randf_range(-0.35, 0.35), randf_range(0.0, TAU), randf_range(-0.35, 0.35))
 	var tw2 := ring.create_tween()
-	tw2.tween_property(ring, "scale", Vector3(4.5, 4.5, 4.5) * scale, 0.3)
+	tw2.tween_property(ring, "scale", Vector3(4.8, 4.8, 4.8) * scale, 0.3)
 	tw2.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.3)
 	tw2.tween_callback(ring.queue_free)
 	# sparks + rising smoke
@@ -439,3 +482,116 @@ static func damage_number(root: Node3D, pos: Vector3, amount: int, color := Colo
 	tw.tween_property(l, "global_position", start + Vector3(0, 0.9, 0), 0.65).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "modulate:a", 0.0, 0.3).set_delay(0.35)
 	tw.chain().tween_callback(l.queue_free)
+
+# --- 0.9.0 movement & heat FX ------------------------------------------------
+
+## Snow/ice rooster-tail burst for high-speed ski carving and slope touchdowns.
+static func ski_carve_spray(root: Node3D, pos: Vector3, spray_dir: Vector3) -> void:
+	if root == null:
+		return
+	var dir := (spray_dir + Vector3(0, 0.75, 0)).normalized()
+	particle_burst(root, pos + Vector3(0, 0.08, 0), dir, 12,
+		Color(0.82, 0.95, 1.0, 0.8), Color(0.45, 0.85, 0.95, 0.0),
+		2.0, 5.8, 0.10, 0.24, 0.42, -5.5, 48.0, true)
+
+## Rising heat-vent smoke wisp from a hot weapon barrel / eject port.
+static func heat_wisp(root: Node3D, pos: Vector3, tint := Color(1.0, 0.65, 0.3)) -> void:
+	if root == null:
+		return
+	particle_burst(root, pos, Vector3.UP, 4,
+		Color(tint.r, tint.g, tint.b, 0.42), Color(0.55, 0.6, 0.68, 0.0),
+		0.45, 1.15, 0.07, 0.16, 0.45, 1.2, 24.0, true)
+
+# --- 0.9.0 procedural combat & movement SFX ----------------------------------
+
+static var _sfx_cache: Dictionary = {}
+
+## Lightweight procedural AudioStreamWAV synthesizer routed to the SFX bus.
+## Null-host and headless safe; caches PCM buffers per sound kind.
+static func play_sfx(host: Node, kind: String, pitch_scale := 1.0, volume_db := -6.0) -> void:
+	if host == null or not is_instance_valid(host) or not host.is_inside_tree():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	var stream: AudioStreamWAV = _get_sfx_stream(kind)
+	if stream == null:
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.bus = "SFX" if AudioServer.get_bus_index("SFX") != -1 else "Master"
+	p.pitch_scale = clampf(pitch_scale, 0.4, 2.5)
+	p.volume_db = volume_db
+	host.add_child(p)
+	p.play()
+	_despawn(p, 0.65)
+
+static func _get_sfx_stream(kind: String) -> AudioStreamWAV:
+	if _sfx_cache.has(kind):
+		return _sfx_cache[kind] as AudioStreamWAV
+	var sr := 22050
+	var dur := 0.14
+	match kind:
+		"laser": dur = 0.10
+		"hit": dur = 0.065
+		"kill": dur = 0.22
+		"explosion": dur = 0.36
+		"land": dur = 0.14
+		"jet": dur = 0.16
+		"hurt": dur = 0.16
+		"pickup": dur = 0.18
+		_: return null
+	var count := int(sr * dur)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var phase := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind)
+	for i in count:
+		var u: float = float(i) / float(max(count - 1, 1))
+		var env: float = pow(1.0 - u, 1.8)
+		var sample := 0.0
+		match kind:
+			"laser":
+				var freq: float = lerpf(1180.0, 290.0, pow(u, 0.6))
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.65 + sin(phase * 2.0) * 0.25 + rng.randf_range(-0.15, 0.15)) * env
+			"hit":
+				var freq: float = lerpf(1650.0, 980.0, u)
+				phase += TAU * freq / float(sr)
+				sample = sin(phase) * pow(1.0 - u, 2.4) * 0.85
+			"kill":
+				var freq: float = 660.0 if u < 0.35 else (990.0 if u < 0.68 else 1320.0)
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.7 + sin(phase * 1.5) * 0.3) * pow(1.0 - u, 1.2)
+			"explosion":
+				var freq: float = lerpf(150.0, 34.0, pow(u, 0.5))
+				phase += TAU * freq / float(sr)
+				var boom: float = sin(phase) * 0.55
+				var crackle: float = rng.randf_range(-1.0, 1.0) * 0.55
+				sample = (boom + crackle) * pow(1.0 - u, 1.5)
+			"land":
+				var freq: float = lerpf(135.0, 48.0, u)
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.6 + rng.randf_range(-0.4, 0.4)) * pow(1.0 - u, 2.1)
+			"jet":
+				var freq: float = lerpf(180.0, 340.0, u)
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.35 + rng.randf_range(-0.6, 0.6)) * sin(u * PI) * 0.75
+			"hurt":
+				var freq: float = lerpf(240.0, 85.0, u)
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.75 + rng.randf_range(-0.35, 0.35)) * env
+			"pickup":
+				var freq: float = lerpf(580.0, 1240.0, u)
+				phase += TAU * freq / float(sr)
+				sample = (sin(phase) * 0.75 + sin(phase * 2.0) * 0.2) * pow(1.0 - u, 1.3)
+		var val := clampi(int(sample * 11000.0), -32767, 32767)
+		data[i * 2] = val & 0xFF
+		data[i * 2 + 1] = (val >> 8) & 0xFF
+	var wav := AudioStreamWAV.new()
+	wav.data = data
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sr
+	wav.stereo = false
+	_sfx_cache[kind] = wav
+	return wav

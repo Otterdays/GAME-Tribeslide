@@ -1,6 +1,6 @@
 # TRIBESLIDE — Aether Frontier
 
-Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.6.2** — visual overhaul (real displaced terrain, procedural sky + post-processing, combat juice, reactive HUD) with a rebuilt thick Aether Repeater rifle viewmodel, enhanced floating enemies with reusable health bars, and a polished settings menu (fog toggles + density slider), on top of **Main Menu (Single Player → game), Settings, PATCH NOTES (changelog modal), ESC Pause**.
+Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.9.0** — gameplay feel & combat audio (jump buffering, momentum/streak kills, radial speed lines, procedural SFX, ringed alien sky), living frontier ground, heavy Drone V2 with burst volleys, per-enemy name tags, third-person pilot camera, and rebuilt Aether Repeater.
 
 ## Run
 
@@ -8,7 +8,7 @@ Tribes-like skiing + jetpack + drones. **Godot 4.8 / Forward+ v0.6.2** — visua
 launch.bat          # interactive menu → Single Player wires to game.tscn, Multiplayer = toast (not yet)
 launch.bat play     # windowed (landing on Main Menu)
 launch.bat editor   # Godot editor
-launch.bat test     # headless tests 416 (exit 0/1)
+launch.bat test     # headless tests 514 (exit 0/1)
 launch.bat check    # validate scenes (headless --quit)
 launch.bat headless # headless run (CI)
 launch.bat docs     # open/print docs\README.md
@@ -37,9 +37,25 @@ Godot at `E:\GODOT\Godot_v4.8-dev4_win64*.exe` → `GODOT` env → `where godot`
 - **Sky & post:** procedural sky shader (gradient + stars + aurora + sun), sky ambient/reflections, SSAO, SSR, glow levels 1-7 + HDR bloom, filmic tonemap, color grading, sun-aware fog + volumetric fog (`default_env.tres`); fill light + bigger sun angular size + longer shadows (`game.tscn` / `main.tscn`).
 - **Combat juice (`scripts/fx.gd`):** muzzle flashes, tracers, impact sparks/dust/scorches, explosions + debris, ejected energy cells, floating damage numbers. Camera shake + ADS viewmodel + landing poof (`player.gd`), drone charge telegraph + smoke trails (`enemy.gd`), HUD heat gauge + vignette + reactive crosshair (`ui.gd` / `crosshair_draw.gd`).
 
-## Menu / Settings / Pause (0.5.6)
+## Living Frontier Ground (0.8.0)
 
-- **Menu:** `Single Player` → `res://scenes/game.tscn` (1800 terrain, 55 hills, 14 drones), `Multiplayer` toast placeholder, `Settings` panel (Video/Audio/Controls), **`PATCH NOTES`** overlay (`docs/CHANGELOG.md` via `game_version.gd`), `Quit`. Background `assets/banner.jpg` (copied from `WEBSITE/banner.jpg`, 1376×768 `TextureRect` + `BGDim` 0.58 overlay, pulse `modulate`). Subtitle version comes from `project.godot` `config/version` (not hardcoded).
+- **Terrain:** 96→128 subdivided displaced mesh with per-vertex biome tinting (snow / rock / aether lichen + laplacian vertex AO), matching trimesh collider, procedural normal map + noise detail layer, mound meshes carrying the same tint, and a 45 m `EdgeSkirt` apron hiding the map border (`world.gd`).
+- **Liveliness:** drifting snow motes + ground wind streaks follow the player, frost fronds / glow reeds sway and pulse in a custom vertex shader, aether-moss beds glow, frost spires + 3 glacial ice arches landmark the horizon, and hill-rim rubble/drifts bridge the mound seams (scatter biased toward the play space).
+
+## Camera + Player Presentation (0.7.0)
+
+- **Camera:** `V` toggles first/third person. Third person uses a collision-aware over-shoulder chase camera, active-camera shooting, and active-camera crosshair lock. Settings → Controls exposes `THIRD PERSON` rebind plus First/Third startup mode; both persist to `user://settings.cfg`.
+- **Pilot:** third-person silhouette now includes helmet/visor, shoulders, arms, backpack, twin jet pods, glowing chest core, fins, skis, shadows, and a visible Aether Repeater.
+- **First person (0.8.1):** the pilot body is hidden in FP (rifle + glove arms remain) and the camera seats 0.18 m ahead of the body centre — nothing wraps the view when you move.
+
+## Aether Repeater Fire Feel (0.8.0)
+
+- First-person shots keep camera crosshair aim, confirm a clear route from `Muzzle`, and let the short beam pulse follow the recoiling rifle.
+- Recoil is capped and favors a compact rearward push over muzzle rise; energy cells eject through `EjectPort`.
+
+## Menu / Settings / Pause (0.8.0)
+
+- **Menu:** `Single Player` → `res://scenes/game.tscn` (1800 terrain, 55 hills, 14 drones — V1 + heavy V2 mix), `Multiplayer` toast placeholder, `Settings` panel (Video/Audio/Controls), **`PATCH NOTES`** overlay (`docs/CHANGELOG.md` via `game_version.gd`), `Quit`. Background `assets/banner.jpg` (copied from `WEBSITE/banner.jpg`, 1376×768 `TextureRect` + `BGDim` 0.58 overlay, pulse `modulate`). Subtitle version comes from `project.godot` `config/version` (not hardcoded).
 - **Settings:** `user://settings.cfg` ConfigFile. Video: Res, Window Mode, V-Sync, MSAA, Max FPS, FOV, Shadows, Fog, Glow, Brightness (all functional via DisplayServer/Viewport/Environment/Light/Engine/Camera). Audio: Master/Music/SFX buses. Controls: sens 0.2-3×, Invert Y, per-action Rebind → `InputMap` + saved `bindings`. W/S fixed 0.5.3 (`forward-back`).
 - **Pause:** `ESC` in Game = `get_tree().paused` + Resume/Settings/Quit to Menu. Guards Redeem open/dead, `PROCESS_MODE_ALWAYS` + `_input` (Settings) / `_unhandled_input` (toggle), Dim overlay, mouse visible. Settings there reuses same panel. Fixed single-player ESC 0.5.3. On the menu, `ESC` closes Patch Notes first, then Settings.
 

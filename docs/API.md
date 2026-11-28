@@ -1,4 +1,4 @@
-# API — GDScript Reference (0.6.2 — Visual Overhaul + Rifle Viewmodel + Floating Enemy Health Bars + Menu/Settings/Pause)
+# API — GDScript Reference (0.9.0 — Gameplay Feel, Speed Lines & Combat Audio)
 
 All paths `res://scripts/*.gd`. Autoloads `Settings` + `GameState` globally.
 
@@ -16,7 +16,7 @@ signal audio_applied
 ### Const
 ```gdscript
 const PATH := "user://settings.cfg"
-var defaults:Dictionary # {video:{resolution,window_mode,vsync,msaa,max_fps,fov,shadows,volumetric_fog,fog_enabled,fog_density,glow,brightness}, audio:{master,music,sfx,muted}, controls:{mouse_sens,invert_y,fov_slider}}
+var defaults:Dictionary # {video:{resolution,window_mode,vsync,msaa,max_fps,fov,shadows,volumetric_fog,fog_enabled,fog_density,glow,brightness}, audio:{master,music,sfx,muted}, controls:{mouse_sens,invert_y,fov_slider,camera_mode}}
 var settings:Dictionary # live (duplicate of defaults + loaded)
 ```
 
@@ -24,7 +24,7 @@ Defaults:
 ```gdscript
 video = {resolution=Vector2i(1280,720), window_mode=0, vsync=1, msaa=1, max_fps=0, fov=90, shadows=2, vol_fog=true, fog_enabled=true, fog_density=0.003, glow=true, brightness=1.0}
 audio = {master=80, music=75, sfx=85, muted=false}
-controls = {mouse_sens=1.0, invert_y=false, fov_slider=90, bindings?:{}}
+controls = {mouse_sens=1.0, invert_y=false, fov_slider=90, camera_mode="first_person", bindings?:{}}
 ```
 
 ### Methods
@@ -202,40 +202,46 @@ func _quit_to_menu() # unpause → change_scene_to_file(main_menu.tscn)
 
 ---
 
-## Player (`res://scripts/player.gd`) — CharacterBody3D (0.5.3 W/S fix + 0.6.0 juice)
+## Player (`res://scripts/player.gd`) — CharacterBody3D (0.5.3 W/S fix + 0.7.0 camera/pilot)
 
 Settings integration + visual overhaul state:
 ```gdscript
 var mouse_sens_base := 0.0022
 var mouse_sens := 0.0022
 var invert_y:bool
+var camera_mode:String # first_person / third_person; toggle_camera defaults to V
 # 0.6.0 juice state
 var is_aiming:bool, aim_blend:float         # RMB ADS: viewmodel hip→sight, spread ×0.4
 var trauma:float, shake_phase:float         # camera shake energy → FX.trauma_offset()
 var recoil_pitch:float, land_dip:float      # fire kick / landing camera dip
 var yaw_vel:float, crouch_blend:float, jet_blend:float
-func _ready() # + reads Settings mouse_sens/invert_y/fov, connects setting_changed
-func _on_setting_changed(section,key,value) # sens→mouse_sens, invert_y, fov→cam.fov
+func _ready() # + reads Settings mouse_sens/invert_y/fov/camera_mode, connects setting_changed
+func _on_setting_changed(section,key,value) # sens→mouse_sens, invert_y, fov→both cameras, camera_mode→setter
+func _set_camera_mode(mode, persist=false) # switches current camera + viewmodel; 0.8.1: FP hides the BodyRig pilot body (body_rig.visible = third)
+func _active_camera() -> Camera3D # current firing/crosshair camera
+func is_third_person() -> bool
+func _update_third_person_camera(delta,bob_t,spd_ratio) # shoulder offset + world collision query
 func _input(event) # pitch uses invert_y, ui_cancel only closes redeem (marks handled, lets Pause own ESC), click recapture checks Pause.is_paused
-func _process(delta) # camera juice (trauma/dip/speed bob/turn roll), viewmodel pose (hip↔ADS + sway + recoil), heat-vent glow ramp, BodyRig lean/crouch squash, JetLight blend
-func _try_shoot() # heat-tinted FX.muzzle_flash + FX.vent_shard eject + FX.tracer + FX.impact + FX.damage_number; recoil + trauma kick
+func _process(delta) # camera juice (FP seat z -0.18 + trauma/dip/speed bob/turn roll), viewmodel pose (hip↔ADS + sway + recoil), heat-vent glow ramp, BodyRig lean/crouch squash (third-person only), JetLight blend
+func _try_shoot() # camera aim + first-person muzzle-path confirmation; heat-tinted FX.muzzle_flash + EjectPort FX.vent_shard + muzzle-follow FX.tracer + FX.impact + FX.damage_number; capped recoil + trauma kick
 func _update_landing(fall_speed) # landing dip + trauma + snow-poof burst when fall < -7 m/s
 func take_damage(amount, from) # HUD hit_flash(dir_angle): front 0, right + (atan2 in cam space)
 # _physics_process fix (0.5.3): inp.y = move_forward - move_back (was inverted)
 # wish_dir = (fwd * inp.y + right * inp.x).normalized()  # fwd=-basis.z, right=basis.x
 ```
 
-`scenes/player.tscn`: `Head/Camera3D/Gun` thick Aether Repeater rifle viewmodel (receiver, stock/cheek rest, grip, energy magazine, trigger guard, armor plates, top rail, sights, handguard bands, cooling ribs, charging/ejection details, `HeatVents`) + `ViewArms` (ArmL/ArmR), stable `Muzzle`/`EjectPort` markers, `BodyRig` (Chest/ChestTrim/LegL/LegR/BootL/BootR/SkiL/SkiR, cast_shadow off), `SkiParticles`/`JetParticles`/`JetSmoke`/`JetLight`.
+`scenes/player.tscn`: `Head/Camera3D/Gun` thick Aether Repeater rifle viewmodel + `ThirdPersonRig/ThirdPersonCamera` and active ray; `BodyRig` armored pilot (Helmet/Visor/ShoulderL/R/ArmL/R/Backpack/JetPodL/R/Core/FinL/R/skis) with `ThirdPersonWeapon/ThirdPersonMuzzle`; `SkiParticles`/`JetParticles`/`JetSmoke`/`JetLight`.
 
 ---
 
-## World / Enemy / Shrine / UI / crosshair_draw (0.6.2)
+## World / Enemy / EnemyV2 / Shrine / UI / crosshair_draw (0.8.0)
 
 - **Enemy** (`enemy.gd`): exported `charge_time`, `shot_damage`, and `callsign_prefix` tunables; `_update_telegraph(delta)` drives gyro spin-up, flight-hardware rotation, eye flare/scale and forward lean while charging; `recoil_kick` shoves the drone back on fire; below 40% HP it trails smoke (`FX.particle_burst`); `shoot_at_player()` fires `FX.tracer` + `FX.muzzle_flash`; `die()` fires `FX.explosion` and calls `player_node.hud.hitmarker(true)` when present. Scene adds Gyro (RingH/RingV), `FlightHardware` (FlightRing/StabilizerL/StabilizerR/FinL/FinR), PodL/PodR, Antenna/AntTip, EyeHalo, GlowDisc, and separate `EnemyHealthBar`.
+- **EnemyV2** (`enemy_v2.gd` + `enemy_v2.tscn`, 0.8.0): heavy variant, `extends "res://scripts/enemy.gd"` — inherits all V1 AI/telegraph/death logic and overrides `shoot_at_player()` with a 3-round burst volley (`BURST_ROUNDS 3`, `BURST_SPREAD 0.045` cones, violet tracers, heavier `burst_recoil_kick`). Scene exports: `max_health 110`, `move_speed 11`, `hover_height 7`, `core_value 9`, `shot_damage 16`, `charge_time 0.7`, `display_name "DRONE V2"`, `callsign_prefix "VK"`; twin `Eye`/`EyeR` nodes share the per-instance charge-pulse material; 0.7 collision sphere at 1.25× scale.
 - **EnemyHealthBar** (`enemy_health_bar.gd` + `enemy_health_bar.tscn`): reusable Node3D renderer with `set_health(current, maximum)` and `set_name_tag(text)`. Billboard `Background`, `Fill`, `FillHighlight`, `Label`, and `NameTag` elements are independent of enemy AI and can be instanced by future flying enemy types.
 - **UI** (`ui.gd`): `_build_hud()` builds the vignette TextureRect (radial red damage heartbeat), health/energy card ("◆ TRIBESLIDE // AETHER FRONTIER"), 56×56 crosshair, ammo card with `heat_bar` + `heat_state_label`. API: `hit_flash(dir_angle := -999.0)` (vignette + crosshair damage blip), `hitmarker(kill:bool)` (X hit-marker; red X + ring on kill), `_update_heat(player)` (`HEAT_MAX = 6.0` — VENTING—SLOW FIRE / HEAT RISING / INFINITE•READY), `_feed_crosshair(player)` (mirrors `player._try_shoot` spread formula; ray lock-on via `Head/Camera3D/RayCast3D`). `show_msg` slides up, `toggle_redeem` pops in, `show_death` slams in, `update_cores` punches; `toggle_redeem()` still guards `if get_tree().paused: return`.
 - **crosshair_draw.gd**: property contract fed by `ui.gd` — `spread_ratio`, `heat_ratio`, `aim_blend`, `locked`, `hit_timer`, `kill_timer`, `dmg_angle` (sentinel -999.0), `dmg_timer`. `_process` decays timers; `_draw` renders outline ticks (gap = `FX.crosshair_gap`), heat ring arc (`FX.heat_color`), ADS corner ticks, lock-on tint, hit/kill markers and the damage-direction arc.
-- **World** (`world.gd`): see `docs/WORLD.md` — displaced terrain (96×96) + trimesh collider, environment details (seed 2026), `_lift_player_above_terrain()`.
+- **World** (`world.gd`): see `docs/WORLD.md` — displaced 128×128 terrain + trimesh collider, biome vertex tint (`_terrain_tint`, laplacian AO via the `ao` param), seamless pass (`_make_hill_mesh` tinted mounds + `hill_mat`, `_build_edge_skirt` apron, `HillRubble`/`SnowDrifts` rims), player-following wind (`spawn_ambient_wind`), sway material (`_make_sway_material` + `SWAY_SHADER`), center-biased detail scatter (`_biased_point`, seed 2026), `_make_noise_material(..., normal_scale, detail)` layers, `_lift_player_above_terrain()`, weighted drone spawns (`enemy_v2_weight`, default 0.25 → `enemy_v2.tscn`).
 
 ---
 

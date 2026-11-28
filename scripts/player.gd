@@ -53,12 +53,15 @@ var is_jetting := false
 var is_crouching := false
 var coyote_time := 0.15
 var coyote_timer := 0.0
+var jump_buffer_time := 0.12
+var jump_buffer_timer := 0.0
 var has_jumped := false
 
-# 0.6.0 viewmodel / camera juice
+# 0.6.0–0.9.0 viewmodel / camera / feel juice
 const CAMERA_FIRST_PERSON := "first_person"
 const CAMERA_THIRD_PERSON := "third_person"
 var camera_mode := CAMERA_FIRST_PERSON
+var base_fov := 75.0
 var is_aiming := false
 var aim_blend := 0.0
 var trauma := 0.0        # camera shake energy (decays, squared for falloff)
@@ -70,8 +73,13 @@ var prev_yaw := 0.0
 var yaw_vel := 0.0       # turn rate, drives ski lean
 var crouch_blend := 0.0
 var jet_blend := 0.0
+var look_sway := Vector2.ZERO
+var carve_fx_timer := 0.0
+var was_jetting := false
+var kill_streak := 0
+var kill_streak_timer := 0.0
 
-# Shooting — INFINITE LASER PISTOL (Aether Repeater)
+# Shooting — INFINITE LASER RIFLE (Aether Repeater)
 var fire_rate := 0.085
 var damage_base := 18.0
 var spread := 0.008
@@ -144,10 +152,11 @@ func _on_setting_changed(section, key, value):
 		_set_camera_mode(str(value), false)
 
 func _apply_camera_fov(value: float) -> void:
+	base_fov = clampf(value, 65.0, 110.0)
 	if cam:
-		cam.fov = value
+		cam.fov = base_fov
 	if third_person_camera:
-		third_person_camera.fov = value
+		third_person_camera.fov = base_fov
 
 func _active_camera() -> Camera3D:
 	return third_person_camera if camera_mode == CAMERA_THIRD_PERSON else cam
@@ -170,6 +179,11 @@ func _set_camera_mode(mode: String, persist: bool = false) -> void:
 		view_arms.visible = not third
 	if third_person_weapon:
 		third_person_weapon.visible = third
+	# 0.8.1: first person hides the whole third-person pilot body (chest, pods,
+	# visor, fins — 26 BodyRig nodes) so the view is never blocked; only the
+	# rifle + glove arms (Head/Camera3D/Gun) stay visible.
+	if body_rig:
+		body_rig.visible = third
 	if persist:
 		var settings_node = get_node_or_null("/root/Settings")
 		if settings_node and settings_node.has_method("set_s"):
@@ -195,7 +209,9 @@ func _input(event):
 		pitch = clamp(pitch, deg_to_rad(-88), deg_to_rad(88))
 		rotation.y = yaw
 		head.rotation.x = pitch
-		# slight gun sway handled in _process
+		# tactile mouse-look weapon sway (damped in _process)
+		look_sway.x = clampf(look_sway.x - event.relative.x * 0.00045, -0.045, 0.045)
+		look_sway.y = clampf(look_sway.y + event.relative.y * 0.00045, -0.035, 0.035)
 	if event.is_action_pressed("shoot"):
 		_try_shoot()
 	if event.is_action_pressed("redeem"):
@@ -269,6 +285,8 @@ func _physics_process(delta):
 			velocity.y = -0.5 # stick
 
 	if is_jetting and not on_floor_prev:
+		if not was_jetting:
+			FX.play_sfx(self, "jet", randf_range(0.92, 1.08), -9.0)
 		var thrust = GameState.get_jet_thrust() * GameState.get_jet_mult()
 		# stronger thrust when looking up? slight
 		velocity.y += thrust * delta
@@ -285,12 +303,18 @@ func _physics_process(delta):
 		# regen energy when not jetting
 		if not is_jetting:
 			energy = min(100.0, energy + (14.0 + GameState.perks["thrusters"]*2.5) * delta)
+	was_jetting = is_jetting and not on_floor_prev
 
-	# jump (also jet initiation)
-	if Input.is_action_just_pressed("jump") and (on_floor_prev or coyote_timer > 0) and not is_jetting:
+	# jump buffering + coyote time (butter-smooth hill-lip launches)
+	if Input.is_action_just_pressed("jump"):
+		jump_buffer_timer = jump_buffer_time
+	else:
+		jump_buffer_timer = maxf(0.0, jump_buffer_timer - delta)
+	if jump_buffer_timer > 0.0 and (on_floor_prev or coyote_timer > 0.0) and not is_jetting:
 		velocity.y = jump_impulse
 		has_jumped = true
-		coyote_timer = 0
+		coyote_timer = 0.0
+		jump_buffer_timer = 0.0
 		# bunny hop keeps momentum
 	else:
 		if on_floor_prev and Input.is_action_just_released("jump"):
@@ -393,15 +417,32 @@ func _physics_process(delta):
 	if global_position.y < -80:
 		take_damage(999, "VOID")
 
-	# FOV based on speed — speed lines + ADS zoom
-	var target_fov = 75.0 + clamp(speed - base_speed, 0, 30) * 0.9
-	if is_skiing and speed > 18:
-		target_fov += 4
+	# FOV based on speed — builds on user's base_fov + ski/jet boost + ADS zoom
+	var target_fov: float = base_fov + clampf(speed - base_speed, 0.0, 30.0) * 0.9
+	if is_skiing and speed > 18.0:
+		target_fov += 4.0
+	if is_jetting:
+		target_fov += 2.0
 	aim_blend = move_toward(aim_blend, 1.0 if is_aiming else 0.0, 7.0 * delta)
-	target_fov *= lerp(1.0, 0.72, aim_blend)
+	target_fov *= lerpf(1.0, 0.72, aim_blend)
 	var active_cam: Camera3D = _active_camera()
 	if active_cam:
 		active_cam.fov = lerp(active_cam.fov, target_fov, 6.0 * delta)
+
+	# high-speed ski carve rooster-tail spray
+	carve_fx_timer = maxf(0.0, carve_fx_timer - delta)
+	if is_skiing and speed > 16.0 and absf(yaw_vel) > 1.6 and carve_fx_timer <= 0.0:
+		carve_fx_timer = 0.14
+		var carve_root = get_tree().current_scene
+		if carve_root:
+			var side_dir: Vector3 = transform.basis.x * signf(yaw_vel) - flat_vel.normalized() * 0.5
+			FX.ski_carve_spray(carve_root, global_position, side_dir)
+
+	# kill-streak decay window
+	if kill_streak_timer > 0.0:
+		kill_streak_timer = maxf(0.0, kill_streak_timer - delta)
+		if kill_streak_timer <= 0.0:
+			kill_streak = 0
 
 	# turn-rate tracking for camera roll / ski lean (applied in _process)
 	yaw_vel = wrapf(yaw - prev_yaw, -PI, PI) / max(delta, 0.0001)
@@ -429,24 +470,28 @@ func _process(delta):
 	if is_third_person():
 		_update_third_person_camera(delta, bob_t, spd_ratio)
 	else:
-		cam.position = FX.trauma_offset(trauma, shake_phase)
+		# 0.8.1: seat the first-person camera slightly ahead of the body centre
+		# so it never sits inside body geometry, then layer the juice offsets.
+		cam.position = Vector3(0.0, 0.0, -0.18) + FX.trauma_offset(trauma, shake_phase)
 		cam.position.y += -land_dip + sin(bob_t * 9.0) * 0.02 * spd_ratio * (1.0 - aim_blend)
 		cam.rotation.z = lerp(cam.rotation.z, clamp(-yaw_vel * 0.035, -0.07, 0.07) * (1.0 - aim_blend * 0.6), 7.0 * delta)
 	head.rotation.x = pitch + recoil_pitch
 	head.position.y = lerp(head.position.y, lerp(1.55, 1.30, crouch_blend), 8.0 * delta)
 
-	# weapon viewmodel: hip -> ADS blend + bob + sway + recoil kick
+	# weapon viewmodel: hip -> ADS blend + bob + mouse look sway + recoil kick
+	look_sway = look_sway.lerp(Vector2.ZERO, clampf(10.0 * delta, 0.0, 1.0))
 	if gun_model:
 		var hip_pos := Vector3(0.42, -0.18, -0.48)
 		var ads_pos := Vector3(0.0, -0.06, -0.34)
 		var target := hip_pos.lerp(ads_pos, aim_blend)
 		var sway_scale := 1.0 - aim_blend * 0.85
-		target.x += sin(bob_t * 3.1) * 0.002 * sway_scale + sin(bob_t * 9.0) * 0.014 * spd_ratio * sway_scale
-		target.y += cos(bob_t * 4.2) * 0.002 * sway_scale + abs(cos(bob_t * 9.0)) * 0.016 * spd_ratio * sway_scale - recoil * 0.006
-		target.z += recoil * 0.012
+		target.x += sin(bob_t * 3.1) * 0.002 * sway_scale + sin(bob_t * 9.0) * 0.014 * spd_ratio * sway_scale + look_sway.x * sway_scale
+		target.y += cos(bob_t * 4.2) * 0.002 * sway_scale + abs(cos(bob_t * 9.0)) * 0.016 * spd_ratio * sway_scale - recoil * 0.002 + look_sway.y * sway_scale
+		# Most of the impulse travels back along the barrel, with minimal muzzle rise.
+		target.z += recoil * 0.025
 		gun_model.position = gun_model.position.lerp(target, clamp(16.0 * delta, 0.0, 1.0))
-		gun_model.rotation.x = lerp(gun_model.rotation.x, recoil * 0.045 * (1.0 - aim_blend * 0.5), 12.0 * delta)
-		gun_model.rotation.z = lerp(gun_model.rotation.z, -yaw_vel * 0.018 * (1.0 - aim_blend), 9.0 * delta)
+		gun_model.rotation.x = lerp(gun_model.rotation.x, recoil * 0.004 * (1.0 - aim_blend * 0.5) + look_sway.y * 0.65 * sway_scale, clampf(18.0 * delta, 0.0, 1.0))
+		gun_model.rotation.z = lerp(gun_model.rotation.z, (-yaw_vel * 0.018 + look_sway.x * 1.4) * (1.0 - aim_blend), 9.0 * delta)
 
 	# heat vents glow shifts cyan -> orange -> red and brightens with heat
 	if heat_vents and heat_vents.material_override:
@@ -455,11 +500,13 @@ func _process(delta):
 			hmat.emission_energy_multiplier = 0.8 + heat_ratio * 4.2
 			hmat.emission = FX.heat_color(heat, 6.0)
 
-	# jet light + body rig pose (lean / air stance / crouch squash)
+	# jet light + body rig pose (lean / air stance / crouch squash — the body is
+	# hidden in first person, so only pose it while the chase camera is active)
 	jet_blend = move_toward(jet_blend, 1.0 if is_jetting else 0.0, 5.0 * delta)
 	if jet_light:
-		jet_light.light_energy = lerp(jet_light.light_energy, 2.6 * jet_blend, 10.0 * delta)
-	if body_rig:
+		var jet_flicker: float = 2.4 + sin(bob_t * 38.0) * 0.45
+		jet_light.light_energy = lerp(jet_light.light_energy, jet_flicker * jet_blend, 10.0 * delta)
+	if body_rig and is_third_person():
 		body_rig.rotation.z = lerp(body_rig.rotation.z, clamp(-yaw_vel * 0.05, -0.5, 0.5), 8.0 * delta)
 		body_rig.rotation.x = lerp(body_rig.rotation.x, clamp(-velocity.y * 0.014, -0.35, 0.35), 6.0 * delta)
 		var squash: float = lerp(1.0, 0.86, crouch_blend)
@@ -492,7 +539,6 @@ func _try_shoot():
 	if not can_shoot or is_dead: return
 	if hud and hud.is_redeem_open(): return
 	# Infinite laser — no ammo drain; heat builds
-	can_shoot = false
 	var root = get_tree().current_scene
 	var heat_ratio := heat / 6.0
 	# spread increases with heat and speed, tightened while aiming
@@ -501,16 +547,21 @@ func _try_shoot():
 	var active_cam: Camera3D = _active_camera()
 	if not active_cam:
 		return
+	can_shoot = false
 	var fire_marker: Marker3D = third_person_muzzle if is_third_person() else muzzle
 	var dir = -active_cam.global_transform.basis.z
 	dir += Vector3(randf_range(-cur_spread,cur_spread), randf_range(-cur_spread,cur_spread), randf_range(-cur_spread,cur_spread))
 	dir = dir.normalized()
-	# juice: muzzle flash + ejected energy cell
+	# juice: muzzle flash + ejected energy cell + heat wisp + laser SFX
 	if fire_marker:
 		FX.muzzle_flash(fire_marker, FX.heat_color(heat, 6.0), 6.0 - heat_ratio * 2.5, 0.9 + heat_ratio * 0.5)
-	if root and fire_marker:
-		FX.vent_shard(root, fire_marker.global_transform,
-			fire_marker.global_transform.basis.x * randf_range(1.4, 2.4) + Vector3(0, 0.8, 0),
+		if root and heat > 3.2:
+			FX.heat_wisp(root, fire_marker.global_position, FX.heat_color(heat, 6.0))
+	FX.play_sfx(self, "laser", 1.0 + heat_ratio * 0.24 + randf_range(-0.04, 0.04), -10.0)
+	var eject_marker: Marker3D = fire_marker if is_third_person() else eject_port
+	if root and eject_marker:
+		FX.vent_shard(root, eject_marker.global_transform,
+			eject_marker.global_transform.basis.x * randf_range(1.4, 2.4) + Vector3(0, 0.8, 0),
 			FX.heat_color(heat, 6.0))
 	# raycast
 	var from = active_cam.global_position
@@ -521,6 +572,15 @@ func _try_shoot():
 	q.collide_with_bodies = true
 	q.collision_mask = 0b101 # world + enemies
 	var hit = space.intersect_ray(q)
+	# Camera chooses the crosshair target; the muzzle must have a clear path to it.
+	# Use this same endpoint for damage and the visible beam, including nearby cover.
+	if fire_marker and not is_third_person():
+		var aim_point: Vector3 = hit.position if hit else to
+		q.from = fire_marker.global_position
+		q.to = aim_point + (aim_point - q.from).normalized() * 0.01
+		q.exclude = [get_rid()]
+		hit = space.intersect_ray(q)
+		to = aim_point
 	var hit_pos = to
 	var hit_norm = -dir
 	var hit_enemy := false
@@ -543,17 +603,21 @@ func _try_shoot():
 	# juice: tracer beam + impact spray (scorch on world hits)
 	if root:
 		if fire_marker:
-			FX.tracer(root, fire_marker.global_position, hit_pos, FX.heat_color(heat, 6.0), 0.03)
+			FX.tracer(root, fire_marker.global_position, hit_pos, FX.heat_color(heat, 6.0), 0.03,
+				fire_marker if not is_third_person() else null)
 		if hit:
 			FX.impact(root, hit_pos, hit_norm, hit_enemy)
 	if hud and hit_enemy:
 		hud.hitmarker(false)
-	recoil += 0.85
+	if hit_enemy:
+		FX.play_sfx(self, "hit", randf_range(0.95, 1.12), -8.0)
+	# A shot must not add more recoil than can recover over the 0.085 s cadence.
+	recoil = minf(recoil + 0.6, 0.9)
 	heat += 0.18
 	heat = min(heat, 6.0)
-	recoil_pitch += 0.011 + heat_ratio * 0.009
+	recoil_pitch = minf(recoil_pitch + (0.003 + heat_ratio * 0.002) * lerpf(1.0, 0.5, aim_blend), 0.008)
 	trauma = min(1.0, trauma + 0.10 + heat_ratio * 0.05)
-	# Ammo stays at max (infinite laser pistol)
+	# Ammo stays at max (infinite laser rifle)
 	ammo_current = ammo_max
 	if hud:
 		hud.update_ammo(ammo_current, ammo_max)
@@ -572,6 +636,11 @@ func _update_landing(fall_speed: float) -> void:
 			FX.particle_burst(root, global_position + Vector3(0, 0.05, 0), Vector3.UP, 16,
 				Color(0.85, 0.92, 1.0, 0.75), Color(0.6, 0.7, 0.85, 0.0),
 				1.2, 3.2, 0.14, 0.34, 0.6, 1.0, 65.0, true)
+			if is_skiing:
+				var flat_v := Vector3(velocity.x, 0.0, velocity.z)
+				if flat_v.length() > 10.0:
+					FX.ski_carve_spray(root, global_position, -flat_v.normalized())
+		FX.play_sfx(self, "land", lerpf(1.1, 0.78, impact_ratio), lerpf(-11.0, -5.0, impact_ratio))
 	was_on_floor = grounded
 
 func take_damage(amount, from=null):
@@ -595,8 +664,49 @@ func take_damage(amount, from=null):
 		hud.hit_flash(dir_angle)
 	# directional camera shake instead of the old (leaking) position jitter
 	trauma = min(1.0, trauma + clamp(amount * 0.008, 0.12, 0.5))
+	FX.play_sfx(self, "hurt", randf_range(0.9, 1.08), -6.0)
 	if health <= 0:
 		die()
+
+## Momentum & streak reward hook called by enemy.gd on drone destruction (0.9.0).
+func on_enemy_killed_by_player(_enemy_pos := Vector3.ZERO) -> void:
+	kill_streak += 1
+	kill_streak_timer = 4.5
+	trauma = minf(1.0, trauma + 0.16)
+	FX.play_sfx(self, "kill", minf(1.0 + float(kill_streak - 1) * 0.08, 1.45), -6.0)
+	var flat_spd := Vector3(velocity.x, 0.0, velocity.z).length()
+	var airborne := not is_on_floor()
+	var high_speed := flat_spd >= 22.0
+	var bonus := 0
+	var title := ""
+	var sub := ""
+	var col := Color(0.4, 1.0, 0.85)
+	if airborne and high_speed:
+		bonus = 2
+		title = "APEX AIRSHOT"
+		sub = "+2 BONUS CORES"
+		col = Color(1.0, 0.88, 0.35)
+	elif airborne:
+		bonus = 1
+		title = "AIRSHOT"
+		sub = "+1 BONUS CORE"
+		col = Color(0.35, 0.95, 1.0)
+	elif high_speed:
+		bonus = 1
+		title = "HIGH-SPEED KILL"
+		sub = "+1 BONUS CORE"
+		col = Color(0.4, 1.0, 0.72)
+	if kill_streak >= 2:
+		var streak_txt := "DOUBLE KILL" if kill_streak == 2 else ("TRIPLE KILL" if kill_streak == 3 else "RAMPAGE ×%d" % kill_streak)
+		if title == "":
+			title = streak_txt
+			col = Color(1.0, 0.65, 0.25)
+		else:
+			sub = "%s  •  %s" % [streak_txt, sub]
+	if bonus > 0:
+		add_cores(bonus)
+	if title != "" and hud and hud.has_method("show_style_callout"):
+		hud.show_style_callout(title, sub, col)
 
 func heal(amount):
 	health = min(GameState.get_max_health(), health + amount)

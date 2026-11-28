@@ -21,9 +21,16 @@ var player: Node3D
 var ammo_current := 9999
 var ammo_max := 9999
 
-# 0.6.0 visual overhaul — screen vignette + damage feedback
+# 0.6.0–0.9.0 visual overhaul — screen vignette, speed lines, momentum & style HUD
 var vignette: TextureRect
 var vignette_red := 0.0     # 0..1, decays; driven by hit_flash + low-HP pulse
+var speed_lines: Control
+var speed_bar: ProgressBar
+var move_state_label: Label
+var style_box: VBoxContainer
+var style_label: Label
+var style_sub_label: Label
+var ammo_style: StyleBoxFlat
 var heat_bar: ProgressBar
 var heat_state_label: Label
 var ui_time := 0.0
@@ -63,6 +70,13 @@ func _build_hud():
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vignette.modulate = Color(0.05, 0.08, 0.16, 0.75)
 	add_child(vignette)
+
+	# Speed lines — radial perimeter streaks at high ski/jet velocity (0.9.0)
+	speed_lines = Control.new()
+	speed_lines.name = "SpeedLines"
+	speed_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speed_lines.set_script(preload("res://scripts/speed_lines_draw.gd"))
+	add_child(speed_lines)
 
 	# Health + Energy top left — dark card, cyan accent spine, big HP readout
 	var top_left = VBoxContainer.new()
@@ -204,14 +218,41 @@ func _build_hud():
 	speed_label.add_theme_constant_override("shadow_offset_x", 2)
 	speed_label.add_theme_constant_override("shadow_offset_y", 2)
 	add_child(speed_label)
-	var sl2 = Label.new()
-	sl2.text = "SKI TO BUILD SPEED — CHAIN HILLS"
-	sl2.position = Vector2(500, 708)
-	sl2.size = Vector2(280, 12)
-	sl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sl2.add_theme_font_size_override("font_size", 8)
-	sl2.add_theme_color_override("font_color", Color(0.6,0.7,0.9,0.6))
-	add_child(sl2)
+	# Sleek speed bar + live movement state pill (0.9.0)
+	speed_bar = ProgressBar.new()
+	speed_bar.name = "SpeedBar"
+	speed_bar.size = Vector2(220, 5)
+	speed_bar.position = Vector2(530, 712)
+	speed_bar.max_value = 100.0
+	speed_bar.value = 0.0
+	speed_bar.show_percentage = false
+	var sbs := StyleBoxFlat.new()
+	sbs.bg_color = Color(0.04, 0.06, 0.10, 0.78)
+	sbs.corner_radius_top_left = 3
+	sbs.corner_radius_top_right = 3
+	sbs.corner_radius_bottom_left = 3
+	sbs.corner_radius_bottom_right = 3
+	speed_bar.add_theme_stylebox_override("background", sbs)
+	var sbf := StyleBoxFlat.new()
+	sbf.bg_color = Color(0.3, 0.9, 1.0)
+	sbf.corner_radius_top_left = 3
+	sbf.corner_radius_top_right = 3
+	sbf.corner_radius_bottom_left = 3
+	sbf.corner_radius_bottom_right = 3
+	speed_bar.add_theme_stylebox_override("fill", sbf)
+	add_child(speed_bar)
+	move_state_label = Label.new()
+	move_state_label.name = "MoveStateLabel"
+	move_state_label.text = "SKI TO BUILD SPEED — CHAIN HILLS"
+	move_state_label.position = Vector2(500, 720)
+	move_state_label.size = Vector2(280, 14)
+	move_state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	move_state_label.add_theme_font_size_override("font_size", 9)
+	move_state_label.add_theme_color_override("font_color", Color(0.6, 0.75, 0.92, 0.72))
+	move_state_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	move_state_label.add_theme_constant_override("shadow_offset_x", 1)
+	move_state_label.add_theme_constant_override("shadow_offset_y", 1)
+	add_child(move_state_label)
 
 	# Crosshair — reactive (spread bloom, heat ring, hit/kill marks, damage blips)
 	crosshair = Control.new()
@@ -237,6 +278,7 @@ func _build_hud():
 	aps.border_width_top = 2
 	aps.border_width_bottom = 2
 	aps.border_color = Color(0.1, 0.7, 0.95, 0.95)
+	ammo_style = aps
 	ammo_panel.add_theme_stylebox_override("panel", aps)
 	add_child(ammo_panel)
 
@@ -310,8 +352,9 @@ func _build_hud():
 	heat_bar.add_theme_stylebox_override("fill", hbf)
 	ammo_box.add_child(heat_bar)
 
-	# keep the vignette as the bottom-most overlay
+	# keep vignette + speed lines as the bottom-most overlays
 	if vignette: move_child(vignette, 0)
+	if speed_lines: move_child(speed_lines, 1)
 
 	# Msg label center top
 	msg_label = Label.new()
@@ -323,6 +366,31 @@ func _build_hud():
 	msg_label.add_theme_color_override("font_color", Color(1,1,1,0.95))
 	msg_label.add_theme_color_override("font_shadow_color", Color(0,0,0,0.9))
 	add_child(msg_label)
+
+	# Style / kill-streak callout banner (0.9.0)
+	style_box = VBoxContainer.new()
+	style_box.name = "StyleCallout"
+	style_box.size = Vector2(420, 56)
+	style_box.position = Vector2(430, 148)
+	style_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	style_box.modulate.a = 0.0
+	add_child(style_box)
+	style_label = Label.new()
+	style_label.text = ""
+	style_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	style_label.add_theme_font_size_override("font_size", 22)
+	style_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
+	style_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.92))
+	style_label.add_theme_constant_override("shadow_offset_x", 2)
+	style_label.add_theme_constant_override("shadow_offset_y", 2)
+	style_box.add_child(style_label)
+	style_sub_label = Label.new()
+	style_sub_label.text = ""
+	style_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	style_sub_label.add_theme_font_size_override("font_size", 11)
+	style_sub_label.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0, 0.92))
+	style_sub_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	style_box.add_child(style_sub_label)
 
 	# Death panel
 	var death = Panel.new()
@@ -612,22 +680,69 @@ func _process(delta):
 		if br:
 			br.position = Vector2(vp_size.x - 198, vp_size.y - 58)
 	if speed_label:
-		speed_label.position = Vector2(vp_size.x*0.5 - 140, vp_size.y - 62)
+		speed_label.position = Vector2(vp_size.x * 0.5 - 140, vp_size.y - 72)
+	if speed_bar:
+		speed_bar.position = Vector2(vp_size.x * 0.5 - 110, vp_size.y - 38)
+	if move_state_label:
+		move_state_label.position = Vector2(vp_size.x * 0.5 - 140, vp_size.y - 29)
 	if msg_label:
-		msg_label.position = Vector2(vp_size.x*0.5 - 240, msg_label.position.y)
+		msg_label.position = Vector2(vp_size.x * 0.5 - 240, msg_label.position.y)
+	if style_box:
+		style_box.position = Vector2(vp_size.x * 0.5 - 210, 148)
+	if vignette:
+		vignette.size = vp_size
+	if speed_lines:
+		speed_lines.size = vp_size
 	# update live data
 	if player:
-		var flat = Vector3(player.velocity.x,0,player.velocity.z).length()
+		var flat := Vector3(player.velocity.x, 0, player.velocity.z).length()
 		# Tribes KPH = speed * 3.6 (?) use m/s *3.6 = KPH, but make it juicy *3.2? Use 5.8 for hype
-		var kph = int(flat * 5.8)
+		var kph := int(flat * 5.8)
 		speed_label.text = "%d KPH" % kph
-		if flat > 32:
-			speed_label.add_theme_color_override("font_color", Color(0.4,1,0.7))
-		elif flat > 20:
-			speed_label.add_theme_color_override("font_color", Color(1,0.95,0.4))
-		else:
-			speed_label.add_theme_color_override("font_color", Color(1,1,1,0.92))
+		var spd_col := Color(1, 1, 1, 0.92)
+		if flat > 32.0:
+			spd_col = Color(0.4, 1, 0.7)
+		elif flat > 20.0:
+			spd_col = Color(1, 0.95, 0.4)
+		speed_label.add_theme_color_override("font_color", spd_col)
+		if speed_bar:
+			var cap: float = 42.0 * GameState.get_slide_mult()
+			speed_bar.value = clampf((flat / maxf(cap, 1.0)) * 100.0, 0.0, 100.0)
+			var sbf := speed_bar.get_theme_stylebox("fill")
+			if sbf is StyleBoxFlat:
+				sbf.bg_color = Color(0.35, 1.0, 0.72) if flat > 32.0 else (Color(1.0, 0.9, 0.35) if flat > 20.0 else Color(0.25, 0.85, 1.0))
+		if move_state_label:
+			var st_txt := "SKI TO BUILD SPEED — CHAIN HILLS"
+			var st_col := Color(0.6, 0.75, 0.92, 0.72)
+			if player.is_jetting:
+				st_txt = "▲ JETPACK THRUST"
+				st_col = Color(0.35, 0.9, 1.0, 0.95)
+			elif player.is_skiing and flat > 28.0:
+				st_txt = "◢ MACH CARVING"
+				st_col = Color(0.4, 1.0, 0.72, 0.95)
+			elif player.is_skiing:
+				st_txt = "◢ SKIING"
+				st_col = Color(0.45, 0.95, 0.88, 0.9)
+			elif not player.is_on_floor():
+				st_txt = "◇ AIRBORNE"
+				st_col = Color(0.85, 0.92, 1.0, 0.85)
+			move_state_label.text = st_txt
+			move_state_label.add_theme_color_override("font_color", st_col)
+		if speed_lines:
+			var sl_target: float = clampf((flat - 18.0) / 28.0, 0.0, 1.0)
+			if player.is_jetting and flat > 12.0:
+				sl_target = maxf(sl_target, 0.25)
+			speed_lines.intensity = lerpf(speed_lines.intensity, sl_target, clampf(delta * 8.0, 0.0, 1.0))
+			speed_lines.is_skiing = player.is_skiing
+			speed_lines.is_jetting = player.is_jetting
 		energy_bar.value = player.energy
+		var ef := energy_bar.get_theme_stylebox("fill")
+		if ef is StyleBoxFlat:
+			if player.energy < 20.0 and player.is_jetting:
+				var ep: float = 0.5 + 0.5 * sin(ui_time * 16.0)
+				ef.bg_color = Color(1.0, 0.35, 0.2).lerp(Color(1.0, 0.75, 0.25), ep)
+			else:
+				ef.bg_color = Color(0.2, 0.9, 1.0)
 		# health lerp
 		health_bar.value = lerp(health_bar.value, player.health, 8*delta)
 		_update_heat(player)
@@ -705,6 +820,22 @@ func hitmarker(kill: bool):
 	if kill:
 		crosshair.kill_timer = 0.35
 
+## Punchy style / momentum kill callout banner (0.9.0).
+func show_style_callout(title: String, sub := "", col := Color(0.4, 1.0, 0.85)) -> void:
+	if not style_box or not style_label:
+		return
+	style_label.text = title
+	style_label.add_theme_color_override("font_color", col)
+	if style_sub_label:
+		style_sub_label.text = sub
+	style_box.pivot_offset = style_box.size * 0.5
+	style_box.modulate.a = 1.0
+	style_box.scale = Vector2(1.28, 1.28)
+	var tw := create_tween()
+	tw.tween_property(style_box, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(1.15)
+	tw.tween_property(style_box, "modulate:a", 0.0, 0.45)
+
 func show_msg(txt, col=Color(1,1,1)):
 	if not msg_label: return
 	msg_label.text = txt
@@ -770,6 +901,10 @@ func _update_heat(p) -> void:
 	var f := heat_bar.get_theme_stylebox("fill")
 	if f is StyleBoxFlat:
 		f.bg_color = FX.heat_color(p.heat, HEAT_MAX).lerp(Color(0.2, 0.9, 1.0), 1.0 - heat_ratio)
+	if ammo_style:
+		var base_border := Color(0.1, 0.7, 0.95, 0.95)
+		var hot_border: Color = FX.heat_color(p.heat, HEAT_MAX)
+		ammo_style.border_color = base_border.lerp(hot_border, clampf((heat_ratio - 0.35) * 1.5, 0.0, 1.0))
 	if heat_state_label:
 		if heat_ratio > 0.85:
 			heat_state_label.text = "VENTING — SLOW FIRE"

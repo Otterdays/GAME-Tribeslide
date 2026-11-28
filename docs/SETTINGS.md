@@ -1,4 +1,4 @@
-# SETTINGS — Functional Reference (0.5+)
+# SETTINGS — Functional Reference (0.8.1)
 
 Video/Audio/Controls via `Settings` autoload (`user://settings.cfg` ConfigFile). Built in `settings_manager.gd`, edited via `settings_panel.gd`, paused via `pause_menu.gd`. See `API.md` for method signatures and `CONTROLS.md` for rebind flow.
 
@@ -7,7 +7,7 @@ Video/Audio/Controls via `Settings` autoload (`user://settings.cfg` ConfigFile).
 - `PATH = user://settings.cfg` → `%APPDATA%\Godot\app_userdata\TRIBESLIDE\settings.cfg` on Windows.
 - `_ready`: `_ensure_buses()` → `load_settings()` → `apply_all()`. `load_settings` coerces `Vector2i` strings and lazy `controls.bindings`.
 - `set_s(section,key,value,apply_now,save_now)` emits `setting_changed`, saves, dispatches `apply_video/audio/controls`.
-- Deferred `video` (fog/glow/brightness/shadows/fov) needs `WorldEnvironment`/`DirectionalLight`/`player.Camera3D` — headless guards `current_scene==null`.
+- Deferred `video` (fog/glow/brightness/shadows/fov) needs `WorldEnvironment`/`DirectionalLight`/both player cameras — headless guards `current_scene==null`.
 - Since 0.6.2 `Settings` connects `node_added` and re-applies video whenever a `WorldEnvironment`/`DirectionalLight3D` enters the tree — fog/glow/brightness/shadows toggled in the menu now reach `game.tscn` on load (before, they only applied after an in-game nudge).
 
 ## Video Table
@@ -37,6 +37,8 @@ See `settings_manager.gd:apply_video/_apply_video_deferred`.
 
 - `mouse_sens` 0.2-3.0 × `0.0022` base → `player.mouse_sens` via `setting_changed`.
 - `invert_y` flips pitch math.
+- `camera_mode` = `first_person` / `third_person`; startup mode, instant apply through `setting_changed`.
+- `toggle_camera` InputMap action defaults to physical `V`; rebindable in Settings → Controls and persisted in `controls.bindings`.
 - `bindings:Dictionary` `{action:PackedStringArray keycodes}` persisted only when rebound — `load` into `InputMap` via `action_erase/add_event`, `reset` via `load_from_project_settings`.
 - Rebind flow: click REBIND → `PRESS KEY...` 5s → next `InputEventKey/MouseButton` → save; `ESC` cancels; mouse only for `shoot`/`aim`.
 

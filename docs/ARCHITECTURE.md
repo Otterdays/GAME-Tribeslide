@@ -1,11 +1,11 @@
-# ARCHITECTURE — Tribeslide 0.6.2 — Visual Overhaul + Rifle Viewmodel + Floating Enemy Health Bars + Menu/Settings/Pause
+# ARCHITECTURE — Tribeslide 0.9.0 — Gameplay Feel, Speed Lines & Combat Audio
 
 ## Engine & Config
 
 - **Engine:** Godot 4.8 dev4 (Forward+). `config_version=5`, `features=["4.8","Forward Plus"]`.
 - **Rendering:** `forward_plus`, `msaa_3d=Viewport configurable`, FXAA fallback, GI disabled, `threaded_cull_enabled=true`.
 - **Physics:** `120 Hz`, `max_steps 8`.
-- **World tone (0.6.0):** earth-like displaced terrain (`get_height` heightfield + matching trimesh collider) dressed with boulders/rocks/ice shards/fronds/glow reeds/wreck debris under a procedural alien sky (gradient + twinkling stars + dual aurora + sun disk). "Frontier frozen — alien earth hybrid." See `docs/WORLD.md`.
+- **World tone (0.6.0):** earth-like displaced terrain (`get_height` heightfield + matching trimesh collider) dressed with boulders/rocks/ice shards/fronds/glow reeds/wreck debris under a procedural alien sky (gradient + twinkling stars + dual aurora + sun disk). "Frontier frozen — alien earth hybrid." 0.8.0 keeps that palette but makes the ground one living surface: biome vertex tint + vertex AO, procedural normal/detail layers, tinted mounds with rim rubble/drifts, an EdgeSkirt border apron, player-following wind, and swaying glow vegetation. See `docs/WORLD.md`.
 - **Env:** `default_env.tres` — sky background (`background_mode=2`), sky ambient + sky reflections, SSAO (radius 1.4 / intensity 1.8), SSR (48 steps), glow levels 1-7 (level 4 = 1.0, bloom 0.12, HDR 0.9), sun-aware fog + volumetric fog (0.018), tonemap Filmic 1.05/6.0, adjustment grading (contrast 1.06 / saturation 1.18). Modified at runtime by Settings (vol fog, `fog_enabled`, `fog_density`, glow, brightness); since 0.6.2 Settings re-applies these whenever a `WorldEnvironment`/`DirectionalLight3D` enters the tree, so menu-changed toggles reach the game scene on load.
 - **Autoloads (order matters):** `Settings` (`settings_manager.gd`) → `GameState` (`game_state.gd`). Settings loads `user://settings.cfg` before any scene applies video/audio.
 - **Audio buses:** `default_bus_layout.tres` → Master / Music / SFX (all linear 0-100 → `linear_to_db`). Settings owns volumes.
@@ -14,7 +14,7 @@
 ## Directory Map
 
 ```
-AGENTS.md              # agent playbook — commands, never-rules, model routing, version protocol §7.5 (0.6.2)
+AGENTS.md              # agent playbook — commands, never-rules, model routing, version protocol §7.5 (0.8.1)
 project.godot          # main_scene = main_menu.tscn, config/version, autoloads Settings+GameState, bus layout, input map
 default_env.tres       # sky shader + ambient/reflections, SSAO/SSR/glow, fog + volumetric, tonemap + grading
 default_bus_layout.tres# Master, Music, SFX
@@ -29,8 +29,9 @@ scenes/
   game.tscn            # Node3D Game { WorldEnvironment, DirectionalLight3D, World, Player, UI, Pause } — single-player session
   main.tscn            # Node3D Main { WorldEnvironment, Light, World, Player, UI, Pause } — now also has Pause (fallback, mirrors game.tscn)
   player.tscn          # CharacterBody3D (group=player, layer2) + Head/Camera/Ray + Aether Repeater viewmodel + BodyRig body + ski/jet particles
-  enemy.tscn           # floating drone (layer4): body + eye halo + gyro rings + flight hardware + pods + antenna + health bar instance
-  enemy_health_bar.tscn  # reusable billboard background/fill/label health bar
+  enemy.tscn           # floating drone V1 (layer4): body + eye halo + gyro rings + flight hardware + pods + antenna + health bar instance
+  enemy_v2.tscn        # heavy drone V2 (layer4): twin eyes, violet/orange palette, bigger sphere, burst volley, health bar instance
+  enemy_health_bar.tscn  # reusable billboard background/fill/label/name-tag health bar
   shrine.tscn          # Area3D (layer8)
   world.tscn           # bare Node3D, world.gd generates at _ready()
 scripts/
@@ -41,12 +42,13 @@ scripts/
   main_menu.gd         # Control — Single/Multi/Settings/Patch Notes/Quit, toast, overlays, banner TextureRect bg + dim/gradient
   pause_menu.gd        # CanvasLayer PROCESS_MODE_ALWAYS — ESC pause (split _input/_unhandled_input), Resume/Settings/Quit
   game_state.gd        # Node autoload — cores/perks/save
-  player.gd            # CharacterBody3D + Settings sens/invert/fov, fixed W/S, ADS + camera trauma juice (0.6.0)
-  enemy_health_bar.gd  # billboard health-bar renderer; set_health(current, max)
+  player.gd            # CharacterBody3D + first/third camera modes, Settings sens/invert/fov, ADS + camera trauma juice; 0.8.1: FP hides the BodyRig pilot + seats the camera clear of the body
+  enemy_health_bar.gd  # billboard health-bar renderer; set_health(current, max), set_name_tag(text)
   fx.gd                # static FX library — muzzle/tracer/impact/explosion/debris/damage numbers (no autoload, headless-safe)
-  enemy.gd             # drone AI + charge telegraph (CHARGE_TIME 0.55), <40% HP smoke, death explosion
-  world.gd             # displaced terrain + trimesh collider, hills, shrines, drones, props, environment details
-  shrine.gd / ui.gd / crosshair_draw.gd # shrine interact / HUD (vignette, heat gauge, reactive crosshair)
+  enemy.gd             # drone AI + charge telegraph (exported charge_time 0.55 / shot_damage 12), name-tag callsigns, <40% HP smoke, death explosion
+  enemy_v2.gd          # heavy drone V2 — extends enemy.gd: 110 HP, 16 dmg burst volley (BURST_ROUNDS 3), 0.7 s telegraph
+  world.gd             # displaced 128×128 terrain (+tint/AO/normals/detail, edge skirt), tinted mounds + rim rubble/drifts, wind + sway, shrines, drones, props
+  shrine.gd / ui.gd / crosshair_draw.gd / speed_lines_draw.gd # shrine interact / HUD (vignette, speed lines, speed/state bar, style callouts, heat gauge, reactive crosshair)
 ```
 
 ## Scene Graphs
@@ -77,20 +79,20 @@ Game (Node3D)
 ├── DirectionalLight3D (CSM2 + blend splits, 420 m shadows, light_volumetric_fog_energy 1.6; shadow toggle via Settings)
 ├── FillLight (DirectionalLight3D rim, cyan 0.28, no shadows)
 ├── World (Node3D world.gd)
-│   ├── TerrainMesh 1800 (96×96 displaced via get_height) + Terrain trimesh collider, 55 Hills (Sphere y0.55 + sphere colliders), 5 Shrines (Area), 14 Enemies, 35 Pillars, 50 Crystals + Areas, env details (24 boulders, 190 rocks, 96 ice shards, 440 fronds, 60 reeds + 5 lights, 50 plates, 26 beams, crashed hull (300,-360)), Decals
-├── Player (CharacterBody3D) [group player, layer2; wish_dir = (fwd*(forward-back) + right*(right-left)).normalized() — 0.5.3 fix; ADS viewmodel + trauma shake + landing poof 0.6.0]
+│   ├── TerrainMesh 1800 (128×128 displaced via get_height, biome tint + vertex AO, normal/detail layers) + Terrain trimesh collider + EdgeSkirt apron, ≤55 tinted Hills (ArrayMesh + sphere colliders) + HillRubble/SnowDrifts rims, 5 Shrines (Area), 14 Enemies, 35 Pillars, 50 Crystals + Areas, env details (30 boulders, 320 rocks, 150 shards, 792 fronds, 216 moss, 120 reeds + 8 lights, 70 plates, 34 beams, 26 spires, 3 IceArches, crashed hull (300,-360)), SnowDrift/WindGusts layers, Decals
+├── Player (CharacterBody3D) [group player, layer2; first/third cameras; collision-aware shoulder chase; armored BodyRig + third-person rifle — hidden in FP (0.8.1); FP camera seats 0.18 m ahead; ADS viewmodel + capped recoil + muzzle-follow tracer]
 └── UI (CanvasLayer 10, script ui.gd) → vignette + health/energy card + cores/KPH + heat/ammo card + reactive crosshair + msg/DeathPanel/RedeemPanel
 └── Pause (CanvasLayer 20, script pause_menu.gd, PROCESS_MODE_ALWAYS, set_process_input+unhandled) → Dim + PausePanel + SettingsPanel overlay
 ```
 
 **Main (fallback, now also paused):** Same as Game but root name `Main`; also has `FillLight` + `Pause` CanvasLayer 20.
 
-**Floating enemy presentation (0.6.2):** `enemy.tscn` adds a rotating `FlightHardware` layer with an outer `FlightRing`, side stabilizers, and fins around the existing gyro/eye/pod drone body. Each enemy instances `enemy_health_bar.tscn` as a separate billboard element above itself. `scripts/enemy.gd` owns health and calls `EnemyHealthBar.set_health(current, max)` on spawn and damage; the bar owns its background, fill, highlight, and `DRONE %` label presentation.
+**Floating enemy presentation (0.6.2, V2 + name tags in 0.8.0):** `enemy.tscn` (V1) adds a rotating `FlightHardware` layer with an outer `FlightRing`, side stabilizers, and fins around the existing gyro/eye/pod drone body. `enemy_v2.tscn` (V2) reuses that skeleton at 0.7 sphere / 1.25× scale with twin eyes (`Eye` + `EyeR`) and a violet/orange palette. Each enemy instances `enemy_health_bar.tscn` as a separate billboard element above itself. `scripts/enemy.gd` owns health and calls `EnemyHealthBar.set_health(current, max)` on spawn and damage plus `set_name_tag(...)` with a per-enemy callsign (`DRONE VX-42` / `DRONE V2 VK-07`); the bar owns its background, fill, highlight, percent label, and name-tag presentation. `world.gd` `_spawn_one_enemy()` picks V2 with `enemy_v2_weight` (default 0.25).
 
 ## Autoloads
 
 **Settings** (`settings_manager.gd`):
-- `defaults {video:{resolution,window_mode,vsync,msaa,max_fps,fov,shadows,volumetric_fog,glow,brightness}, audio:{master,music,sfx,muted}, controls:{mouse_sens,invert_y,fov_slider,bindings?}}`
+- `defaults {video:{resolution,window_mode,vsync,msaa,max_fps,fov,shadows,volumetric_fog,glow,brightness}, audio:{master,music,sfx,muted}, controls:{mouse_sens,invert_y,fov_slider,camera_mode,bindings?}}`
 - `settings:Dictionary` (live), `PATH=user://settings.cfg`
 - Signals `setting_changed(s,k,v)`, `video_applied`, `audio_applied`
 - `_ensure_buses()` adds Music/SFX if missing, `_apply_video()` (resolution/window_mode/vsync/msaa/max_fps) + `_apply_video_deferred()` (fog/glow/brightness→env, shadows→light, fov→player cam), `apply_audio()` (bus volumes `linear_to_db` + mute), `apply_controls()` (rebinds from `bindings` dict)
@@ -174,6 +176,6 @@ See `docs/API.md`, `CONTROLS.md`, `PERKS.md`.
 
 - `Settings` + `PauseMenu` + `MainMenu` still thin in the runner — `test_game_version.gd` now gates version/changelog/menu naming. Still add `tests/test_settings_manager.gd` and `tests/test_pause_flow.gd` (headless-detached).
 - `ui.gd` `_refresh_redeem` still has hardcoded `VITALITY`/`THRUSTERS`/… list — refactor to `GameState.perk_defs` generic or add test that fails when `perk_defs.size()!=6` so CONTRACT violation surfaces.
-- `world.gd` terrain is displaced (96×96 + trimesh); `tests/test_visual_fx.gd` greps the wiring but not runtime geometry — use `--scene res://scenes/game.tscn` headless boot as the smoke.
+- `world.gd` terrain is displaced (128×128 + trimesh, biome tint/AO, 0.8.0); `tests/test_visual_fx.gd` greps the wiring but not runtime geometry — use `--scene res://scenes/game.tscn` headless boot as the smoke.
 - `launch.bat` `docs` command currently opens file via associated app — on headless/CI it just prints path; document as such.
 - Agent instructions live in root `AGENTS.md` (not a `DOCS/` tree). Keep AGENTS / DEVELOPMENT / ARCHITECTURE aligned.

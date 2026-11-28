@@ -6,6 +6,10 @@ extends Node3D
 # streaks), vegetation sways and pulses in a custom vertex shader, and the
 # detail scatter is denser and biased toward the play space so the frontier
 # no longer reads as desolate.
+# Seamless pass: mound meshes share the terrain's biome tint / noise / normal
+# material, an EdgeSkirt apron hides the map border, vertex AO + a procedural
+# normal map + a second detail noise layer unify the shading, and rim rubble +
+# snow drifts bridge the mound/terrain intersections.
 
 # Sway shader shared by frost fronds + glow reeds. The MultiMesh per-instance
 # color arrives as COLOR (captured into v_tint); the bend weight comes from
@@ -51,6 +55,7 @@ const TERRAIN_LICHEN := Color(0.62, 1.30, 1.10)
 
 @export var terrain_size := 1800.0
 @export var enemy_count := 14
+@export var enemy_v2_weight := 0.25
 @export var shrine_count := 5
 
 var player: Node3D
@@ -58,6 +63,8 @@ var _patch_noise: FastNoiseLite = null   # biome patch noise (seed 4242)
 var _sway_shader: Shader = null          # lazily built, shared by vegetation
 var _wind: GPUParticles3D = null         # drifting snow motes (follows player)
 var _gusts: GPUParticles3D = null        # ground-level wind streak layer
+var _hill_spots: Array[Vector3] = []     # mound centers (rim scatter / seam dress)
+var _hill_radii: Array[float] = []       # mound radii (rim scatter / seam dress)
 
 func _ready():
 	player = get_tree().get_first_node_in_group("player")
@@ -93,7 +100,8 @@ func generate_terrain():
 	# 0.6.0: REAL displaced terrain. Vertices follow get_height(), normals are
 	# analytic central differences, and collision is a trimesh built straight
 	# from the visible mesh (no more flat box + floating hill colliders).
-	# 0.7.0: 128×128 resolution + per-vertex biome tint (_terrain_tint).
+	# 0.7.0: 128×128 resolution + per-vertex biome tint (_terrain_tint) and a
+	# seamless pass (vertex AO, procedural normals, edge skirt, tinted mounds).
 	var terrain := MeshInstance3D.new()
 	terrain.name = "TerrainMesh"
 	var res := 128
@@ -109,7 +117,9 @@ func generate_terrain():
 		verts[i] = v
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	# analytic normals (central difference, eps 2 m) for smooth lighting +
-	# per-vertex biome tint (slope from normal.y, height and patch noise)
+	# per-vertex biome tint (slope from normal.y, height and patch noise) +
+	# vertex AO from the laplacian (concave basins sit in shadow, convex crests
+	# catch light) so the surface reads as one continuous body
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	normals.resize(verts.size())
@@ -117,18 +127,24 @@ func generate_terrain():
 	for i in verts.size():
 		var v: Vector3 = verts[i]
 		var e := 2.0
-		var dx := get_height(v.x + e, v.z) - get_height(v.x - e, v.z)
-		var dz := get_height(v.x, v.z + e) - get_height(v.x, v.z - e)
-		var n := Vector3(-dx, 2.0 * e, -dz).normalized()
+		var hx_p := get_height(v.x + e, v.z)
+		var hx_m := get_height(v.x - e, v.z)
+		var hz_p := get_height(v.x, v.z + e)
+		var hz_m := get_height(v.x, v.z - e)
+		var n := Vector3(-(hx_p - hx_m), 2.0 * e, -(hz_p - hz_m)).normalized()
+		var lap: float = hx_p + hx_m + hz_p + hz_m - 4.0 * v.y
+		var ao: float = clamp(1.0 - lap * 7.0, 0.82, 1.08)
 		normals[i] = n
-		colors[i] = _terrain_tint(v.x, v.z, n.y)
+		colors[i] = _terrain_tint(v.x, v.z, n.y, ao)
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	terrain.mesh = am
 	# noise albedo × per-vertex biome tint (helper sets vertex_color_use_as_albedo)
-	terrain.material_override = _make_noise_material(Color(0.30, 0.34, 0.42), 0.96, 0.05, 0.0075, 16.0)
+	# + subtle procedural normal map and a second noise detail layer (0.7.0)
+	terrain.material_override = _make_noise_material(Color(0.30, 0.34, 0.42), 0.96, 0.05, 0.0075, 16.0,
+		Color(0, 0, 0, 0), 0.0, 0.7, true)
 	add_child(terrain)
 
 	# trimesh collider from the same vertex data
@@ -155,7 +171,19 @@ func generate_terrain():
 	ground_body.add_child(col)
 	add_child(ground_body)
 
-	# 55 smooth mounds for extra ski relief — snapped onto the new surface
+	# 0.7.0 seamless horizon: apron ring along all four map edges (visual only)
+	add_child(_build_edge_skirt(terrain.material_override))
+
+	# 55 smooth mounds for extra ski relief — snapped onto the new surface.
+	# 0.7.0 seamless pass: every mound is rebuilt as an ArrayMesh whose vertices
+	# carry the SAME biome tint the terrain has at that spot, and shares the
+	# terrain's noise/normal material style — the intersection ring reads as a
+	# soft snow crest instead of a color seam. Rim data is stored for the
+	# bridging scatter (hill rubble + snow drifts).
+	_hill_spots.clear()
+	_hill_radii.clear()
+	var hill_mat := _make_noise_material(Color(0.30, 0.34, 0.42), 0.96, 0.05, 0.0075, 2.5,
+		Color(0, 0, 0, 0), 0.0, 0.55)
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 1337
 	var half = terrain_size * 0.5
@@ -173,11 +201,13 @@ func generate_terrain():
 		hm.height = hh*2
 		hm.radial_segments = 24
 		hm.rings = 12
-		hill.mesh = hm
-		hill.material_override = _make_noise_material(Color(0.28, 0.32, 0.40), 0.97, 0.03, 0.02, 6.0)
 		hill.position = Vector3(hx, base_y + hh*0.25 - 1.2, hz)
 		hill.scale.y = 0.55
+		hill.mesh = _make_hill_mesh(hm, hill.position, 0.55)
+		hill.material_override = hill_mat
 		add_child(hill)
+		_hill_spots.append(hill.position)
+		_hill_radii.append(hr)
 		var hill_body = StaticBody3D.new()
 		hill_body.position = hill.position
 		hill_body.collision_layer = 1
@@ -245,7 +275,11 @@ func _spawn_one_enemy(at_pos=null):
 		pos = Vector3(cos(ang)*dist, 14, sin(ang)*dist)
 		# snap analytically to the displaced terrain (raycasts can miss in _ready)
 		pos.y = get_height(pos.x, pos.z) + 10.0 + rng.randf_range(2, 7)
-	var ene = preload("res://scenes/enemy.tscn").instantiate()
+	var ene
+	if randf() < enemy_v2_weight:
+		ene = preload("res://scenes/enemy_v2.tscn").instantiate()
+	else:
+		ene = preload("res://scenes/enemy.tscn").instantiate()
 	ene.position = pos
 	add_child(ene)
 
@@ -569,6 +603,50 @@ func spawn_environment_details():
 			leg_body.add_child(leg_cs)
 			add_child(leg_body)
 
+	# 0.7.0 seam bridging: rubble + drift lenses hugging every mound rim so the
+	# sphere/terrain intersection reads as a natural debris field, not a seam.
+	# Separate rng stream (seed 777) keeps the 2026 layout above untouched.
+	var rim_rng = RandomNumberGenerator.new()
+	rim_rng.seed = 777
+	var mound_count := _hill_spots.size()
+	if mound_count > 0:
+		var rubble_mm := _make_multimesh("HillRubble", rock_mesh, mound_count * 5)
+		for i in mound_count:
+			var centre: Vector3 = _hill_spots[i]
+			var radius: float = _hill_radii[i]
+			for k in 5:
+				var ring := radius * rim_rng.randf_range(0.72, 1.18)
+				var ang := rim_rng.randf_range(0.0, TAU)
+				var rx := centre.x + cos(ang) * ring
+				var rz := centre.z + sin(ang) * ring
+				var rs := rim_rng.randf_range(0.5, 1.6)
+				var rb := Basis.from_euler(Vector3(rim_rng.randf_range(-0.5, 0.5), rim_rng.randf_range(0, TAU), rim_rng.randf_range(-0.5, 0.5))).scaled(Vector3.ONE * rs)
+				rubble_mm.multimesh.set_instance_transform(i * 5 + k, Transform3D(rb, Vector3(rx, get_height(rx, rz) + 0.05, rz)))
+				rubble_mm.multimesh.set_instance_color(i * 5 + k, Color(0.8, 0.85, 1.0).lerp(Color.WHITE, rim_rng.randf()) * rim_rng.randf_range(0.7, 1.05))
+		add_child(rubble_mm)
+
+		var drift_mesh := SphereMesh.new()
+		drift_mesh.radius = 1.0
+		drift_mesh.height = 0.5
+		drift_mesh.radial_segments = 10
+		drift_mesh.rings = 5
+		drift_mesh.material = _make_noise_material(Color(0.44, 0.48, 0.60), 0.9, 0.0, 0.06, 3.0,
+			Color(0, 0, 0, 0), 0.0, 0.5)
+		var drift_mm := _make_multimesh("SnowDrifts", drift_mesh, mound_count * 3)
+		drift_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in mound_count:
+			var dcentre: Vector3 = _hill_spots[i]
+			var dradius: float = _hill_radii[i]
+			for k in 3:
+				var ring := dradius * rim_rng.randf_range(0.55, 1.05)
+				var ang := rim_rng.randf_range(0.0, TAU)
+				var dx := dcentre.x + cos(ang) * ring
+				var dz := dcentre.z + sin(ang) * ring
+				var db := Basis.from_euler(Vector3(0.0, rim_rng.randf_range(0, TAU), 0.0)).scaled(Vector3(rim_rng.randf_range(1.4, 3.2), rim_rng.randf_range(0.18, 0.4), rim_rng.randf_range(1.0, 2.0)))
+				drift_mm.multimesh.set_instance_transform(i * 3 + k, Transform3D(db, Vector3(dx, get_height(dx, dz) - 0.10, dz)))
+				drift_mm.multimesh.set_instance_color(i * 3 + k, Color(0.85, 0.92, 1.0) * rim_rng.randf_range(0.85, 1.05))
+		add_child(drift_mm)
+
 	# --- half-buried crashed hull landmark ---
 	var hull_x := 300.0
 	var hull_z := -360.0
@@ -628,10 +706,12 @@ func spawn_environment_details():
 	leak.rotation = hull_main.rotation
 	add_child(leak)
 
-func _terrain_tint(x: float, z: float, ny: float) -> Color:
+func _terrain_tint(x: float, z: float, ny: float, ao := 1.0) -> Color:
 	# 0.7.0 biome tint per terrain vertex: snow fields, exposed rock on steep
 	# walls, teal aether lichen in low noise-rich basins. Multiplies the terrain
 	# albedo because the noise material sets vertex_color_use_as_albedo.
+	# `ao` (optional) carries the vertex curvature term so mounds and terrain
+	# can share the exact same shading.
 	var slope: float = clamp((1.0 - ny) * 3.2, 0.0, 1.0)
 	var patch: float = 0.5
 	if _patch_noise != null:
@@ -641,7 +721,92 @@ func _terrain_tint(x: float, z: float, ny: float) -> Color:
 	var moss_f: float = clamp(patch * 1.2 + basin * 0.5 - slope * 1.4 - 0.40, 0.0, 1.0)
 	var col: Color = TERRAIN_SNOW.lerp(TERRAIN_ROCK, rock_f)
 	col = col.lerp(TERRAIN_LICHEN, moss_f)
-	return col * (0.9 + patch * 0.2)
+	return col * (0.9 + patch * 0.2) * ao
+
+func _make_hill_mesh(hm: SphereMesh, pos: Vector3, y_scale: float) -> ArrayMesh:
+	# 0.7.0 seamless mounds: bake the terrain's own biome tint (sampled at each
+	# vertex's world XZ, with the terrain's laplacian AO) so a mound blends into
+	# the surface beneath it instead of showing a color seam at the crossing.
+	var arrays := hm.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors := PackedColorArray()
+	colors.resize(verts.size())
+	var e := 2.0
+	for i in verts.size():
+		var v: Vector3 = verts[i]
+		var wx: float = pos.x + v.x
+		var wz: float = pos.z + v.z
+		var hx_p := get_height(wx + e, wz)
+		var hx_m := get_height(wx - e, wz)
+		var hz_p := get_height(wx, wz + e)
+		var hz_m := get_height(wx, wz - e)
+		var denom := sqrt((hx_p - hx_m) * (hx_p - hx_m) + 4.0 * e * e + (hz_p - hz_m) * (hz_p - hz_m))
+		var ny: float = 1.0
+		if denom > 0.0001:
+			ny = (2.0 * e) / denom
+		var lap: float = hx_p + hx_m + hz_p + hz_m - 4.0 * get_height(wx, wz)
+		var ao: float = clamp(1.0 - lap * 7.0, 0.82, 1.08)
+		colors[i] = _terrain_tint(wx, wz, ny, ao)
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return am
+
+func _build_edge_skirt(mat: Material) -> MeshInstance3D:
+	# 0.7.0 seamless horizon: an apron ring dropping 45 m along all four map
+	# edges, sharing the terrain material + biome tint so the border reads as a
+	# plateau falling into the fog instead of a paper-thin edge (visual only).
+	var half := terrain_size * 0.5
+	var segs := 64
+	var corners := [Vector2(-half, half), Vector2(half, half), Vector2(half, -half), Vector2(-half, -half)]
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for s in 4:
+		var a: Vector2 = corners[s]
+		var b: Vector2 = corners[(s + 1) % 4]
+		var mid_x: float = (a.x + b.x) * 0.5
+		var mid_z: float = (a.y + b.y) * 0.5
+		var inward := Vector3(-mid_x, 0.0, -mid_z).normalized()
+		var base := verts.size()
+		for j in segs + 1:
+			var t := float(j) / float(segs)
+			var p: Vector2 = a.lerp(b, t)
+			var ty := get_height(p.x, p.y)
+			var tint: Color = _terrain_tint(p.x, p.y, 1.0)
+			verts.append(Vector3(p.x, ty - 0.05, p.y))
+			normals.append(inward)
+			colors.append(tint)
+			uvs.append(Vector2(t * 12.0, 0.0))
+			verts.append(Vector3(p.x, ty - 45.0, p.y))
+			normals.append(inward)
+			colors.append(tint * 0.55)
+			uvs.append(Vector2(t * 12.0, 4.0))
+		for j in segs:
+			var i0 := base + j * 2
+			idx.append(i0)
+			idx.append(i0 + 2)
+			idx.append(i0 + 1)
+			idx.append(i0 + 1)
+			idx.append(i0 + 2)
+			idx.append(i0 + 3)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var skirt := MeshInstance3D.new()
+	skirt.name = "EdgeSkirt"
+	skirt.mesh = am
+	skirt.material_override = mat
+	skirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return skirt
 
 func _biased_point(rng: RandomNumberGenerator, half: float, min_r: float) -> Vector2:
 	# 0.7.0 scatter: uniform angle, radius biased toward the play space so the
@@ -776,7 +941,8 @@ func _make_multimesh(mm_name: String, mesh: Mesh, count: int) -> MultiMeshInstan
 	return mm
 
 func _make_noise_material(tint: Color, rough: float, metal: float, noise_freq: float, uv_scale: float,
-		emission := Color(0, 0, 0, 0), emission_energy := 0.0) -> StandardMaterial3D:
+		emission := Color(0, 0, 0, 0), emission_energy := 0.0, normal_scale := 0.0,
+		detail := false) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = tint
 	mat.roughness = rough
@@ -792,6 +958,41 @@ func _make_noise_material(tint: Color, rough: float, metal: float, noise_freq: f
 	tex.height = 256
 	mat.albedo_texture = tex
 	mat.uv1_scale = Vector3(uv_scale, uv_scale, 1.0)
+	if normal_scale > 0.0:
+		# 0.7.0: subtle procedural normal variation kills the "fresh mesh" look
+		var n_noise := FastNoiseLite.new()
+		n_noise.seed = 97
+		n_noise.frequency = noise_freq * 2.4
+		n_noise.fractal_octaves = 3
+		var n_tex := NoiseTexture2D.new()
+		n_tex.noise = n_noise
+		n_tex.width = 256
+		n_tex.height = 256
+		n_tex.as_normal_map = true
+		n_tex.bump_strength = 3.0
+		mat.normal_enabled = true
+		mat.normal_texture = n_tex
+		mat.normal_scale = normal_scale
+	if detail:
+		# second overlapping noise layer at a different frequency (detail pass).
+		# MUL = 3 (the DETAIL_BLEND_MODE_* enum is not exposed as a constant in
+		# this 4.8 build) and the ramp is remapped 0.8..1.0 so the layer gently
+		# varies the surface instead of darkening it.
+		var d_noise := FastNoiseLite.new()
+		d_noise.seed = 151
+		d_noise.frequency = 0.05
+		d_noise.fractal_octaves = 2
+		var d_ramp := Gradient.new()
+		d_ramp.set_color(0, Color(0.80, 0.80, 0.80, 1.0))
+		d_ramp.set_color(1, Color(1.0, 1.0, 1.0, 1.0))
+		var d_tex := NoiseTexture2D.new()
+		d_tex.noise = d_noise
+		d_tex.color_ramp = d_ramp
+		d_tex.width = 256
+		d_tex.height = 256
+		mat.detail_enabled = true
+		mat.detail_albedo = d_tex
+		mat.set("detail_blend_mode", 3)
 	if emission_energy > 0.0:
 		mat.emission_enabled = true
 		mat.emission = emission

@@ -19,7 +19,7 @@ func run(ctx):
 
 	ctx.suite("CameraMode: input + persistence")
 	ctx.assert_true(project_src.contains("toggle_camera"), "toggle_camera action exists")
-	ctx.assert_true(project_src.contains("\"physical_keycode\": 86") or project_src.contains("physical_keycode=86"), "toggle_camera defaults to V")
+	ctx.assert_true(project_src.contains("\"physical_keycode\":86") or project_src.contains("\"physical_keycode\": 86") or project_src.contains("physical_keycode=86"), "toggle_camera defaults to V")
 	ctx.assert_true(settings_src.contains("camera_mode"), "camera_mode setting exists")
 	ctx.assert_true(settings_src.contains("first_person"), "first_person fallback exists")
 	ctx.assert_true(settings_src.contains("third_person"), "third_person value exists")
@@ -32,6 +32,9 @@ func run(ctx):
 	ctx.assert_true(player_src.contains("PhysicsRayQueryParameters3D.create"), "chase camera collision query exists")
 	ctx.assert_true(player_src.contains("third_person_camera.current"), "camera current state switches")
 	ctx.assert_true(player_src.contains("ThirdPersonMuzzle"), "third-person muzzle path used")
+	ctx.assert_true(player_src.contains("body_rig.visible = third"), "first person hides the third-person body")
+	ctx.assert_true(player_src.contains("body_rig and is_third_person()"), "body pose runs in third person only")
+	ctx.assert_true(player_src.contains("Vector3(0.0, 0.0, -0.18)"), "first-person camera sits clear of the body")
 	ctx.assert_true(ui_src.contains("ThirdPersonRig/ThirdPersonCamera/RayCast3D"), "crosshair uses active camera ray")
 
 	ctx.suite("CameraMode: pilot model contract")
