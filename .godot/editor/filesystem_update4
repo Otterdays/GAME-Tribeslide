@@ -1,12 +1,1 @@
 res://default_env.tres
-res://scripts/crosshair_draw.gd
-res://scripts/enemy.gd
-res://scripts/enemy_v2.gd
-res://scripts/fx.gd
-res://scripts/main_menu.gd
-res://scripts/pause_menu.gd
-res://scripts/player.gd
-res://scripts/shrine.gd
-res://scripts/ui.gd
-res://scripts/world.gd
-res://tests/test_visual_fx.gd
